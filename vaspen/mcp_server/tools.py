@@ -41,6 +41,12 @@ from vaspen.core.file_io import (
     FileIO,
     resolve_format,
 )
+from vaspen.core.runner import (
+    STDOUT_NAME as _STDOUT_NAME,
+    JobManager,
+    build_command,
+    finish_job,
+)
 from vaspen.core.structure import StructureModel
 from vaspen.core.potcar_info import parse_potcar_sections
 from vaspen.core.surface import SurfaceCutter
@@ -87,6 +93,11 @@ class _ProjectRef:
 
 
 PROJECT_REF = _ProjectRef()
+
+#: Local execution jobs. The headless server uses the plain core
+#: manager; the GUI bridge swaps in a subclass that also refreshes
+#: the window when a job finishes (the LiveProjectRef pattern).
+JOB_MANAGER = JobManager()
 
 
 def _require_project() -> Project:
@@ -1513,3 +1524,88 @@ def read_run_file(run_id: str, filename: str,
         response["note"] = (f"truncated at {len(data)} of {size} bytes — "
                             "raise max_bytes for more")
     return response
+
+
+# ----------------------------------------------------------------------
+# Local execution (§7.17)
+# ----------------------------------------------------------------------
+
+
+@tool
+def submit_run(run_id: str, executable: str | None = None,
+               nproc: int | None = None) -> dict:
+    """Launch a run's VASP calculation LOCALLY (in place — the run
+    directory is the working directory; stdout+stderr stream to
+    vasp.out inside it). Returns immediately after the process spawns;
+    the status flips to running now and to done/failed on process exit
+    (exit-code only — VASP outputs are never parsed). Requires the
+    local VASP installation root configured in the VASPen Preferences
+    (Local Execution). For NEB runs make sure the MPI rank count is a
+    multiple of IMAGES+1 — VASP itself enforces the layout, this tool
+    does not.
+
+    Args:
+        run_id: Run id from the project.
+        executable: "vasp_std" (default), "vasp_gam" or "vasp_ncl".
+        nproc: MPI ranks (default: the Preferences value).
+    """
+    with SESSION.lock:
+        project = _require_project()
+        project.run_entry(run_id)  # validate
+        run_dir = project.run_dir(run_id)
+        config = AppConfig()
+        if not config.vasp_home:
+            raise ValueError(
+                "No VASP installation configured — set it in the "
+                "VASPen Preferences (Local Execution).")
+        missing = [name for name in ("INCAR", "KPOINTS", "POTCAR")
+                   if not (run_dir / name).exists()]
+        has_structure = ((run_dir / "POSCAR").exists()
+                         or (run_dir / "00" / "POSCAR").exists())
+        if missing or not has_structure:
+            detail = ", ".join(
+                missing + ([] if has_structure
+                           else ["POSCAR (or 00/POSCAR for NEB)"]))
+            raise FileNotFoundError(
+                f"Run {run_id} is missing inputs: {detail}.")
+        executable = executable or config.vasp_executable
+        nproc = int(nproc) if nproc is not None else config.vasp_nproc
+        command = build_command(config.vasp_home, executable, nproc)
+        if JOB_MANAGER.is_running(run_id):
+            raise RuntimeError(
+                f"Run {run_id} already has a running local job "
+                "(see list_jobs).")
+
+        def _on_exit(rid: str, returncode: int) -> None:
+            finish_job(rid, returncode, PROJECT_REF)
+
+        project.set_run_status(run_id, "running")
+        try:
+            info = JOB_MANAGER.start(run_id, run_dir, command,
+                                     nproc=nproc, on_exit=_on_exit)
+        except Exception:
+            project.set_run_status(run_id, "inputs-ready")
+            raise
+        return {"ok": True,
+                "run": dict(project.run_entry(run_id)),
+                "job": info,
+                "stdout": _STDOUT_NAME,
+                "note": ("Status write-back is exit-code only; VASP "
+                         "output content is never parsed.")}
+
+
+@tool
+def list_jobs() -> dict:
+    """Local jobs currently running in this VASPen process (run id,
+    pid, ranks, elapsed seconds)."""
+    return {"ok": True, "jobs": JOB_MANAGER.jobs()}
+
+
+@tool
+def stop_job(run_id: str) -> dict:
+    """Terminate a running local job's process TREE (mpiexec ranks
+    included). The monitor then marks the run failed (non-zero exit)."""
+    if not JOB_MANAGER.stop(run_id):
+        raise ValueError(
+            f"No running local job for {run_id} (see list_jobs).")
+    return {"ok": True, "stopped": run_id}

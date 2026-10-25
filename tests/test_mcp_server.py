@@ -32,6 +32,8 @@ def fresh_session(monkeypatch):
     (both are process-global and would otherwise leak across tests)."""
     monkeypatch.setattr(mcp_tools, "SESSION", ServerSession())
     monkeypatch.setattr(mcp_tools, "PROJECT_REF", mcp_tools._ProjectRef())
+    monkeypatch.setattr(mcp_tools, "JOB_MANAGER",
+                        mcp_tools.JobManager())
 
 
 def _open(atoms, tmp_path, name="struct.vasp"):
@@ -944,3 +946,119 @@ def test_update_run_preserves_poscar_direct(tmp_path):
     assert "Direct" in (Path(run["dir"]) / "POSCAR").read_text("utf-8")
     mcp_server.update_run(run_id)  # no poscar_direct → card value
     assert "Direct" in (Path(run["dir"]) / "POSCAR").read_text("utf-8")
+
+
+# ----------------------------------------------------------------------
+# Local execution (§7.17)
+# ----------------------------------------------------------------------
+
+
+def _prepared_project_with_run(tmp_path):
+    project = Project.create(tmp_path / "proj", "T")
+    mcp_tools.PROJECT_REF.set(project)
+    f = tmp_path / "si.vasp"
+    _si_diamond_cubic().write(f, format="vasp")
+    mcp_server.open_structure(str(f))
+    run = mcp_server.create_run("scf")
+    run_dir = Path(run["dir"])
+    # create_run writes no POTCAR without a library — execution tests
+    # need the complete set present
+    (run_dir / "POTCAR").write_text("dummy", encoding="utf-8")
+    return project, run["run"]["id"], run_dir
+
+
+def test_submit_run_requires_vasp_home(tmp_path, monkeypatch):
+    from vaspen.utils.config import AppConfig
+
+    project, run_id, run_dir = _prepared_project_with_run(tmp_path)
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: ""))
+    with pytest.raises(ToolError, match="Preferences"):
+        mcp_server.submit_run(run_id)
+
+
+def test_submit_run_requires_complete_inputs(tmp_path, monkeypatch):
+    from vaspen.utils.config import AppConfig
+
+    project, run_id, run_dir = _prepared_project_with_run(tmp_path)
+    (run_dir / "POTCAR").unlink()
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: "x"))
+    with pytest.raises(ToolError, match="missing inputs: POTCAR"):
+        mcp_server.submit_run(run_id)
+    assert project.run_entry(run_id)["status"] == "inputs-ready"
+
+
+def test_submit_run_spawns_and_writes_back(tmp_path, monkeypatch):
+    """End-to-end with a python stand-in for the VASP executable:
+    running -> (exit 0) -> done; vasp.out captured."""
+    import time as _time
+
+    from vaspen.utils.config import AppConfig
+
+    project, run_id, run_dir = _prepared_project_with_run(tmp_path)
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: str(tmp_path / "vasp")))
+    monkeypatch.setattr(
+        mcp_tools, "build_command",
+        lambda home, exe, n: [sys.executable, "-c",
+                              "print('fake vasp banner')"])
+    result = mcp_server.submit_run(run_id, nproc=2)
+    assert result["job"]["pid"] > 0
+    assert result["stdout"] == "vasp.out"
+    assert project.run_entry(run_id)["status"] == "running"
+    deadline = _time.time() + 10
+    while (project.run_entry(run_id)["status"] == "running"
+           and _time.time() < deadline):
+        _time.sleep(0.05)
+    assert project.run_entry(run_id)["status"] == "done"
+    assert "fake vasp banner" in (run_dir / "vasp.out").read_text("utf-8")
+
+
+def test_submit_run_failure_marks_failed(tmp_path, monkeypatch):
+    import time as _time
+
+    from vaspen.utils.config import AppConfig
+
+    project, run_id, run_dir = _prepared_project_with_run(tmp_path)
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: str(tmp_path / "vasp")))
+    monkeypatch.setattr(
+        mcp_tools, "build_command",
+        lambda home, exe, n: [sys.executable, "-c",
+                              "raise SystemExit(7)"])
+    mcp_server.submit_run(run_id)
+    deadline = _time.time() + 10
+    while (project.run_entry(run_id)["status"] == "running"
+           and _time.time() < deadline):
+        _time.sleep(0.05)
+    assert project.run_entry(run_id)["status"] == "failed"
+
+
+def test_list_and_stop_jobs(tmp_path, monkeypatch):
+    import time as _time
+
+    from vaspen.utils.config import AppConfig
+
+    project, run_id, run_dir = _prepared_project_with_run(tmp_path)
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: str(tmp_path / "vasp")))
+    monkeypatch.setattr(
+        mcp_tools, "build_command",
+        lambda home, exe, n: [sys.executable, "-c",
+                              "import time; time.sleep(60)"])
+    mcp_server.submit_run(run_id)
+    jobs = mcp_server.list_jobs()["jobs"]
+    assert [j["run_id"] for j in jobs] == [run_id]
+    # duplicate submission refused
+    with pytest.raises(ToolError, match="already"):
+        mcp_server.submit_run(run_id)
+    mcp_server.stop_job(run_id)
+    deadline = _time.time() + 10
+    while (project.run_entry(run_id)["status"] == "running"
+           and _time.time() < deadline):
+        _time.sleep(0.05)
+    assert project.run_entry(run_id)["status"] == "failed"
+    assert mcp_server.list_jobs()["jobs"] == []
+    with pytest.raises(ToolError, match="No running"):
+        mcp_server.stop_job(run_id)
