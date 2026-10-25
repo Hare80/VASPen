@@ -86,7 +86,14 @@ class ProjectPanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        """Rebuild the tree from the current project manifest."""
+        """Rebuild the tree from the current project manifest.
+
+        Live refreshes (a running calculation producing new files)
+        must not yank the user's place: expansion and selection are
+        carried across the rebuild."""
+        expanded = {item.text(0) for item in self._expanded_items()}
+        selected = self._selected()
+        selected_key = (selected.text(0), selected.text(1))             if selected is not None else None
         self._tree.clear()
         if self._project is None:
             self._header.setText(self.tr("No project open"))
@@ -124,6 +131,32 @@ class ProjectPanel(QWidget):
             runs_root.addChild(item)
         self._tree.addTopLevelItem(runs_root)
         runs_root.setExpanded(True)
+        # expansion only sticks once the root is IN the tree
+        for i in range(runs_root.childCount()):
+            item = runs_root.child(i)
+            if item.text(0) in expanded:
+                item.setExpanded(True)
+        if selected_key is not None:
+            for r in range(self._tree.topLevelItemCount()):
+                root = self._tree.topLevelItem(r)
+                for i in range(root.childCount()):
+                    item = root.child(i)
+                    if (item.text(0), item.text(1)) == selected_key:
+                        item.setSelected(True)
+                        break
+
+    def _expanded_items(self) -> list:
+        """Expanded run rows (top-level Structures/Runs roots are
+        re-expanded unconditionally)."""
+        roots = [self._tree.topLevelItem(i)
+                 for i in range(self._tree.topLevelItemCount())]
+        out = []
+        for root in roots:
+            for i in range(root.childCount()):
+                child = root.child(i)
+                if child.isExpanded():
+                    out.append(child)
+        return out
 
     # -- interactions ----------------------------------------------------
 

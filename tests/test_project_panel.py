@@ -287,3 +287,48 @@ def test_menu_swaps_run_for_stop(window, project, monkeypatch):
         staticmethod(lambda *a, **k: 1))  # unconfigured-vasp guard
     panel.run_local_requested.emit("001-scf")
     assert started == ["001-scf"]
+
+
+def test_refresh_preserves_expansion_and_selection(window, project):
+    window._adopt_project(project)
+    panel = window._project_panel
+    runs_root = panel._tree.topLevelItem(1)
+    run_item = runs_root.child(0)
+    run_item.setExpanded(True)
+    run_item.setSelected(True)
+    panel.refresh()
+    runs_root = panel._tree.topLevelItem(1)
+    assert runs_root.child(0).isExpanded()
+    assert runs_root.child(0).isSelected()
+
+
+def test_live_refresh_shows_new_files_while_running(window, project,
+                                                    monkeypatch):
+    class _FakeManager:
+        @staticmethod
+        def jobs():
+            return [{"run_id": "001-scf"}]
+        @staticmethod
+        def stop(run_id):
+            return True
+        @staticmethod
+        def is_running(run_id):
+            return True
+
+    asked = []
+    monkeypatch.setattr(window, "_ask_close_with_jobs",
+                        lambda n: asked.append(n) or "keep")
+    monkeypatch.setattr(window, "_job_manager", _FakeManager)
+    window._adopt_project(project)
+    (project.run_dir("001-scf") / "OSZICAR").write_text("...",
+                                                       encoding="utf-8")
+    window._last_live_refresh = 0.0  # force the live beat
+    window._refresh_jobs_chip()
+    files = [window._project_panel._tree.topLevelItem(1)
+             .child(0).child(i).text(0)
+             for i in range(window._project_panel._tree
+                            .topLevelItem(1).child(0).childCount())]
+    assert "OSZICAR" in files  # new output visible without a click
+    # teardown closes the window; with the fake manager still attached
+    # (monkeypatch undo order), closeEvent must not open a live modal
+    assert asked == []

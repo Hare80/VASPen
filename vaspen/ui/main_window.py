@@ -1095,6 +1095,14 @@ class MainWindow(QMainWindow):
             self._jobs_label.setText(
                 self.tr("{} job(s) running").format(len(jobs)))
             self._jobs_chip.show()
+            # live tree: a running calculation produces new files —
+            # refresh the panel on a slow beat (refresh preserves
+            # expansion/selection)
+            now = time.time()
+            if (now - getattr(self, "_last_live_refresh", 0.0) >= 2.0
+                    and self._project is not None):
+                self._last_live_refresh = now
+                self._project_panel.refresh()
         else:
             self._jobs_chip.hide()
 

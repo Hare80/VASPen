@@ -2681,12 +2681,12 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
     <context>
         <name>TextViewerDialog</name>
         <message>
-            <source>{}  (showing first {} of {} bytes)</source>
-            <translation>{} （显示前 {} 字节，共 {} 字节）</translation>
+            <source>{}  (showing last {} of {} bytes)</source>
+            <translation>{} （显示末尾 {} 字节，共 {} 字节）</translation>
         </message>
         <message>
-            <source>Read-only — raw file content</source>
-            <translation>只读 — 原始文件内容</translation>
+            <source>Read-only — follows the file while it changes</source>
+            <translation>只读 — 实时跟随文件变化</translation>
         </message>
         <message>
             <source>Show in Explorer</source>

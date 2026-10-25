@@ -2798,12 +2798,12 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
   <context>
     <name>TextViewerDialog</name>
     <message>
-      <source>{}  (showing first {} of {} bytes)</source>
-      <translation>{}  (showing first {} of {} bytes)</translation>
+      <source>{}  (showing last {} of {} bytes)</source>
+      <translation>{}  (showing last {} of {} bytes)</translation>
     </message>
     <message>
-      <source>Read-only — raw file content</source>
-      <translation>Read-only — raw file content</translation>
+      <source>Read-only — follows the file while it changes</source>
+      <translation>Read-only — follows the file while it changes</translation>
     </message>
     <message>
       <source>Show in Explorer</source>
