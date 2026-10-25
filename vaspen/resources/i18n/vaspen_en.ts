@@ -742,6 +742,30 @@ Initialize a new project here?</translation>
       <translation>Run deleted: {}</translation>
     </message>
     <message>
+      <source>Run Locally</source>
+      <translation>Run Locally</translation>
+    </message>
+    <message>
+      <source>No VASP installation configured — set it in Edit → Preferences (Local Execution).</source>
+      <translation>No VASP installation configured — set it in Edit → Preferences (Local Execution).</translation>
+    </message>
+    <message>
+      <source>This run directory already contains calculation outputs — running again adds new output files. Continue?</source>
+      <translation>This run directory already contains calculation outputs — running again adds new output files. Continue?</translation>
+    </message>
+    <message>
+      <source>This run already has a running local job.</source>
+      <translation>This run already has a running local job.</translation>
+    </message>
+    <message>
+      <source>Run {} launched locally (PID {})…</source>
+      <translation>Run {} launched locally (PID {})…</translation>
+    </message>
+    <message>
+      <source>Run {}: {} (local VASP exited)</source>
+      <translation>Run {}: {} (local VASP exited)</translation>
+    </message>
+    <message>
       <source>&amp;Re-box Slab...</source>
       <translation>&amp;Re-box Slab...</translation>
     </message>
@@ -2517,6 +2541,34 @@ This is the standard VASP pseudopotential directory layout.</translation>
       <source>Dark</source>
       <translation>Dark</translation>
     </message>
+    <message>
+      <source>Local Execution (VASP)</source>
+      <translation>Local Execution (VASP)</translation>
+    </message>
+    <message>
+      <source>Folder containing bin/ with vasp_std and mpiexec</source>
+      <translation>Folder containing bin/ with vasp_std and mpiexec</translation>
+    </message>
+    <message>
+      <source>VASP Root:</source>
+      <translation>VASP Root:</translation>
+    </message>
+    <message>
+      <source>Executable:</source>
+      <translation>Executable:</translation>
+    </message>
+    <message>
+      <source>MPI Ranks:</source>
+      <translation>MPI Ranks:</translation>
+    </message>
+    <message>
+      <source>Runs are executed IN PLACE in their run directory with the local VASP (stdout → vasp.out); the run status is set from the process exit code — VASP output content is never parsed.</source>
+      <translation>Runs are executed IN PLACE in their run directory with the local VASP (stdout → vasp.out); the run status is set from the process exit code — VASP output content is never parsed.</translation>
+    </message>
+    <message>
+      <source>Choose the VASP installation root</source>
+      <translation>Choose the VASP installation root</translation>
+    </message>
   </context>
   <context>
     <name>StructureModel</name>
@@ -2692,6 +2744,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>The run already contains calculation outputs — they will be deleted with it.</source>
       <translation>The run already contains calculation outputs — they will be deleted with it.</translation>
+    </message>
+    <message>
+      <source>Run Locally</source>
+      <translation>Run Locally</translation>
     </message>
   </context>
   

@@ -1680,3 +1680,21 @@ def test_potcar_panel_flags_pseudo_h_variants(qtbot, tmp_path):
     assert combo.findText("V_h (pseudo-H)") >= 0
     combo.setCurrentIndex(combo.findText("V_h (pseudo-H)"))
     assert "# V_with_pseudo_h" in panel.generate_content()
+
+
+def test_settings_local_execution_roundtrip(qtbot, tmp_path):
+    """VASP root / executable / ranks persist through the dialog."""
+    from vaspen.ui.settings_dialog import SettingsDialog
+
+    dlg = SettingsDialog()
+    qtbot.addWidget(dlg)
+    dlg._vasp_path_edit.setText(str(tmp_path / "vasp"))
+    dlg._vasp_exe_combo.setCurrentText("vasp_gam")
+    dlg._vasp_nproc_spin.setValue(6)
+    dlg._on_accept()
+    from vaspen.utils.config import AppConfig
+
+    config = AppConfig()
+    assert config.vasp_home == str(tmp_path / "vasp")
+    assert config.vasp_executable == "vasp_gam"
+    assert config.vasp_nproc == 6

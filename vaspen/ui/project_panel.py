@@ -39,6 +39,7 @@ class ProjectPanel(QWidget):
     run_open_requested = Signal(str)         # run POSCAR path
     run_status_change_requested = Signal(str, str)  # run id, status
     run_parameters_requested = Signal(str)           # run id
+    run_local_requested = Signal(str)                # run id
     run_deleted = Signal(str)                        # run id
     file_open_requested = Signal(str)                # text file path
     add_current_structure_requested = Signal()
@@ -181,6 +182,9 @@ class ProjectPanel(QWidget):
             act_params = menu.addAction(self.tr("Edit Inputs…"))
             act_params.triggered.connect(
                 lambda: self.run_parameters_requested.emit(ident))
+            act_run = menu.addAction(self.tr("Run Locally"))
+            act_run.triggered.connect(
+                lambda: self.run_local_requested.emit(ident))
             menu.addSeparator()
             entry = self._project.run_entry(ident)
             status_menu = menu.addMenu(self.tr("Set Status"))
@@ -288,7 +292,8 @@ def _is_structure_file(path: Path) -> bool:
     return resolve_format(str(path)) is not None
 
 
-_TEXT_NAMES = ("INCAR", "KPOINTS", "OSZICAR", "OUTCAR", "run.json",
+_TEXT_NAMES = ("INCAR", "KPOINTS", "OSZICAR", "OUTCAR",
+               "vasp.out", "run.json",
                "EIGENVAL", "DOSCAR", "IBZKPT", "XDATCAR", "PROCAR",
                "POTCAR")
 

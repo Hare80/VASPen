@@ -504,6 +504,13 @@ my-project/
   whole directory (inputs, frames and outputs — not undoable; you are
   asked to confirm first). Runs marked submitted / running are
   refused — change their status first.
+- **Local execution**: after filling in your VASP installation root
+  (bin/ with vasp_std and mpiexec), executable and MPI rank count in
+  Edit → Preferences → Local Execution, right-click a run →
+  **Run Locally** starts VASP in place in its run directory (stdout →
+  vasp.out, double-click to view); the status follows the process exit
+  code (done / failed) — VASP output content is never parsed. AI
+  clients have submit_run / list_jobs / stop_job for the same.
 - Each run carries a `run.json` provenance card: which structure and
   parameters generated it, and by which VASPen version.
 - Double-click a **file** under a run: structure files open in the 3D view, text files (INCAR, OSZICAR, OUTCAR, …) open in a built-in read-only viewer, binaries reveal in Explorer. AI clients can read run files too (`read_run_file`).

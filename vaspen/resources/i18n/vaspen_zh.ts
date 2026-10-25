@@ -752,6 +752,30 @@ Initialize a new project here?</source>
             <source>Run deleted: {}</source>
             <translation>已删除计算：{}</translation>
         </message>
+        <message>
+            <source>Run Locally</source>
+            <translation>本地运行</translation>
+        </message>
+        <message>
+            <source>No VASP installation configured — set it in Edit → Preferences (Local Execution).</source>
+            <translation>未配置 VASP 安装——请在 编辑 → 首选项（本地执行）中设置。</translation>
+        </message>
+        <message>
+            <source>This run directory already contains calculation outputs — running again adds new output files. Continue?</source>
+            <translation>该计算目录已包含 VASP 输出文件——再次运行会新增输出文件。继续吗？</translation>
+        </message>
+        <message>
+            <source>This run already has a running local job.</source>
+            <translation>该计算已有正在运行的本地任务。</translation>
+        </message>
+        <message>
+            <source>Run {} launched locally (PID {})…</source>
+            <translation>计算 {} 已本地启动（PID {}）…</translation>
+        </message>
+        <message>
+            <source>Run {}: {} (local VASP exited)</source>
+            <translation>计算 {}：{}（本地 VASP 已退出）</translation>
+        </message>
     <message><source>&amp;Re-box Slab...</source><translation>重新装盒(&amp;R)...</translation></message><message><source>Re-apply the vacuum of a structure that already carries it (e.g. a cut surface)</source><translation>重新施加已有结构的真空层(例如切面)</translation></message><message><source>Re-box Slab</source><translation>重新装盒</translation></message><message><source>Re-boxing requires a periodic structure (a full-rank cell with periodic boundary conditions).</source><translation>重新装盒需要周期结构（满秩晶胞且具有周期性边界条件）。</translation></message><message><source>Slab re-boxed (vacuum along c).</source><translation>已重新装盒切面（真空沿 c 方向）。</translation></message><message><source>Creating a supercell</source><translation>创建超胞</translation></message><message><source>Load a bulk structure before cleaving a surface.</source><translation>解理表面前请先加载一个体相结构。</translation></message><message><source>No Structure</source><translation>没有结构</translation></message><message><source>Partial Occupancy</source><translation>部分占据</translation></message><message><source>Symmetry</source><translation>对称性</translation></message><message><source>This structure has partial occupancy (disorder).
 The VASP POSCAR format does not support fractional occupancy — the saved file will contain only the dominant species per site and the composition information will be lost.
 
@@ -2421,6 +2445,34 @@ This is the standard VASP pseudopotential directory layout.</source>
             <source>Dark</source>
             <translation>深色</translation>
         </message>
+        <message>
+            <source>Local Execution (VASP)</source>
+            <translation>本地执行（VASP）</translation>
+        </message>
+        <message>
+            <source>Folder containing bin/ with vasp_std and mpiexec</source>
+            <translation>包含 bin/（vasp_std 与 mpiexec）的安装根目录</translation>
+        </message>
+        <message>
+            <source>VASP Root:</source>
+            <translation>VASP 根目录：</translation>
+        </message>
+        <message>
+            <source>Executable:</source>
+            <translation>可执行程序：</translation>
+        </message>
+        <message>
+            <source>MPI Ranks:</source>
+            <translation>MPI 进程数：</translation>
+        </message>
+        <message>
+            <source>Runs are executed IN PLACE in their run directory with the local VASP (stdout → vasp.out); the run status is set from the process exit code — VASP output content is never parsed.</source>
+            <translation>计算在其 run 目录内原位用本地 VASP 执行（stdout → vasp.out）；run 状态由进程退出码决定——绝不解析 VASP 输出内容。</translation>
+        </message>
+        <message>
+            <source>Choose the VASP installation root</source>
+            <translation>选择 VASP 安装根目录</translation>
+        </message>
     </context>
     <context>
         <name>StructureModel</name>
@@ -2574,6 +2626,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>The run already contains calculation outputs — they will be deleted with it.</source>
             <translation>该计算已包含 VASP 输出文件——将一并删除。</translation>
+        </message>
+        <message>
+            <source>Run Locally</source>
+            <translation>本地运行</translation>
         </message>
     </context>
 

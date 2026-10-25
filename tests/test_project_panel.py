@@ -189,3 +189,65 @@ def test_delete_active_run_refused(window, project, monkeypatch):
     window._project_panel._on_delete_run("001-scf")
     assert warned
     assert project.runs  # untouched
+
+
+def test_run_local_menu_emits_signal(window, project, monkeypatch):
+    """Emitting the menu signal ALSO reaches the window's real handler
+    (wired at construction) — patch the unconfigured-vasp info box it
+    shows, or the offscreen suite hangs on a live modal."""
+    from PySide6.QtWidgets import QMessageBox
+
+    infos = []
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.information",
+        staticmethod(lambda *a, **k: infos.append(a) or QMessageBox.Ok))
+    window._adopt_project(project)
+    panel = window._project_panel
+    requested = []
+    panel.run_local_requested.connect(requested.append)
+    panel.run_local_requested.emit("001-scf")
+    assert requested == ["001-scf"]
+    assert infos  # the wired handler ran its unconfigured guard
+
+
+def test_run_local_handler_guards_and_launch(window, project, qtbot,
+                                             monkeypatch, tmp_path):
+    """No vasp_home → info box; configured + fake command → running,
+    vasp.out captured, completion relay flips status via the signal."""
+    import sys as _sys
+    import time as _time
+
+    from PySide6.QtWidgets import QMessageBox
+
+    window._adopt_project(project)
+    infos = []
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.information",
+        staticmethod(lambda *a, **k: infos.append(a) or QMessageBox.Ok))
+    window._on_run_local("001-scf")  # unconfigured → info box
+    assert infos
+
+    from vaspen.utils.config import AppConfig
+    monkeypatch.setattr(AppConfig, "vasp_home",
+                        property(lambda self: str(tmp_path / "vasp")))
+    from vaspen.mcp_server import tools as mcp_tools
+    # bridge off in the suite — bind the project headless-style so the
+    # shared finish_job callback resolves it
+    mcp_tools.PROJECT_REF.set(project)
+    import vaspen.core.runner as runner_mod
+    monkeypatch.setattr(
+        runner_mod, "build_command",
+        lambda home, exe, n: [_sys.executable, "-c", "print('vasp')"])
+    criticals = []
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.critical",
+        staticmethod(lambda *a, **k: criticals.append(a) or QMessageBox.Ok))
+
+    window._on_run_local("001-scf")
+    assert project.run_entry("001-scf")["status"] == "running"
+    run_dir = project.run_dir("001-scf")
+    qtbot.waitUntil(
+        lambda: (run_dir / "vasp.out").exists(), timeout=10000)
+    qtbot.waitUntil(
+        lambda: project.run_entry("001-scf")["status"] == "done",
+        timeout=10000)

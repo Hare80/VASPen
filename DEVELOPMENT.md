@@ -1134,7 +1134,7 @@ atomate2-style openness — no binary database, git/AI-navigable)::
   GUI: the Generate All dialog's "Current project (new run)"
   destination (P2 below); the panel's run context menu also deletes
   runs (P2 below).
-- **MCP** (35 tools total): `open_project` (bridge: adopts the project
+- **MCP** (38 tools total): `open_project` (bridge: adopts the project
   INTO the window via `_adopt_project`), `get_project`,
   `add_structure_to_project`, `create_run` (writes the standard four
   inputs via the shared `_write_input_set`, provenance card with
@@ -1280,6 +1280,28 @@ Rules:
   re-uploads on GitHub.
 - **Commit author identity is the owner's metadata** — agents never
   scrub or alter it silently.
+
+### 7.17 Local VASP execution (settled 2026-10-25 — do not re-litigate)
+
+`core/runner.py` is the execution backend. **Status write-back is
+EXIT-CODE ONLY** (0 → done, else failed) — the §7.15 "never parse VASP
+outputs" rule applies to the launcher too; the AI/user reads vasp.out
+themselves (`read_run_file`). The launch shape is the standard local
+convention (`mpiexec -n N` + the four OpenMP/OpenBLAS env pins,
+duplicated into the child env); serial fallback when bin/ has no
+mpiexec. `vasp_home` / `vasp_executable` / `vasp_nproc` are AppConfig
+settings — NO machine path is ever hardcoded (§7.16). Jobs run IN
+PLACE in the run dir; stdout+stderr → `vasp.out` (in the panel's
+text-viewer whitelist); `stop` kills the process TREE (taskkill /T).
+`JobManager` is per-process; MCP `submit_run`/`list_jobs`/`stop_job`
+(38 tools) spawn DETACHED and return immediately — a monitor thread
+writes the status via `finish_job` (project resolved AT completion;
+deleted runs tolerated). The GUI installs a `JobManager` subclass into
+`tools.JOB_MANAGER` (the LiveProjectRef pattern) whose completion hook
+queues a signal to the main thread (panel refresh + status bar).
+Crash-orphaned "running" labels are NOT auto-corrected — the user/AI
+sets them by hand. A remote (SSH) backend slots in behind the same
+JobManager surface (roadmap).
 
 ---
 

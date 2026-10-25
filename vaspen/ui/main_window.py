@@ -36,6 +36,8 @@ from vaspen import __version__
 from vaspen.core.structure import StructureModel
 from vaspen.core.file_io import PERIODIC_FORMATS, FileIO, resolve_format
 from vaspen.core.project import MANIFEST_NAME, Project
+from vaspen.core.runner import JobManager
+from vaspen.mcp_server import tools as mcp_tools
 from vaspen.ui.bridge_server import BridgeServer
 from vaspen.ui.file_watch import FileChangeMonitor
 from vaspen.ui.single_instance import SingleInstanceServer
@@ -125,6 +127,7 @@ class MainWindow(QMainWindow):
         self._add_dock_toggle_actions()
         self._connect_signals()
         self._update_welcome_visibility()
+        self._setup_local_execution()
         self._restore_window_state()
         self._setup_single_instance()
         self._start_live_bridge()
@@ -828,6 +831,8 @@ class MainWindow(QMainWindow):
             self._on_run_status_change)
         self._project_panel.run_parameters_requested.connect(
             self._on_run_parameters)
+        self._project_panel.run_local_requested.connect(
+            self._on_run_local)
         self._project_panel.run_deleted.connect(
             lambda run_id: self._set_status(
                 self.tr("Run deleted: {}").format(run_id)))
@@ -1025,6 +1030,87 @@ class MainWindow(QMainWindow):
         self._sync_project_tools()
         self._set_status(self.tr("Run created: {}").format(run_id))
 
+    # -- local execution (§7.17) --------------------------------------
+
+    def _setup_local_execution(self) -> None:
+        """Install the GUI job manager into the MCP tools (bridge mode
+        executes tools in THIS process — AI-submitted jobs land here
+        too) and relay job completions onto the main thread."""
+        from PySide6.QtCore import QObject, Signal
+
+        window = self
+
+        class _Relay(QObject):
+            job_finished = Signal(str, int)
+
+        class _GuiJobManager(JobManager):
+            def _on_job_finished(self, run_id: str, returncode: int):
+                # monitor thread -> queued signal -> main thread
+                relay.job_finished.emit(run_id, returncode)
+
+        self._job_relay = _Relay()
+        self._job_relay.job_finished.connect(self._on_job_finished)
+        self._job_manager = _GuiJobManager()
+        mcp_tools.JOB_MANAGER = self._job_manager
+
+    def _on_job_finished(self, run_id: str, returncode: int) -> None:
+        """A local job exited (any launcher: GUI menu or MCP submit)."""
+        self._project_panel.refresh()
+        outcome = ("done" if returncode == 0 else "failed")
+        self._set_status(self.tr("Run {}: {} (local VASP exited)")
+                         .format(run_id, outcome))
+
+    def _on_run_local(self, run_id: str) -> None:
+        """Launch the run's calculation with the local VASP."""
+        from vaspen.core.runner import build_command, finish_job
+
+        if self._project is None:
+            return
+        config = self._config
+        if not config.vasp_home:
+            QMessageBox.information(
+                self, self.tr("Run Locally"),
+                self.tr("No VASP installation configured — set it in "
+                        "Edit → Preferences (Local Execution)."))
+            return
+        project = self._project
+        run_dir = project.run_dir(run_id)
+        if ((run_dir / "CONTCAR").exists()
+                or (run_dir / "OSZICAR").exists()):
+            reply = QMessageBox.question(
+                self, self.tr("Run Locally"),
+                self.tr("This run directory already contains "
+                        "calculation outputs — running again adds new "
+                        "output files. Continue?"))
+            if reply != QMessageBox.Yes:
+                return
+        try:
+            command = build_command(
+                config.vasp_home, config.vasp_executable,
+                config.vasp_nproc)
+        except (FileNotFoundError, ValueError) as exc:
+            QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
+            return
+        if self._job_manager.is_running(run_id):
+            QMessageBox.warning(
+                self, self.tr("Run Locally"),
+                self.tr("This run already has a running local job."))
+            return
+        project.set_run_status(run_id, "running")
+        self._project_panel.refresh()
+        self._set_status(self.tr("Run {} launched locally (PID {})…")
+                         .format(run_id, "?"))
+        try:
+            info = self._job_manager.start(
+                run_id, run_dir, command, nproc=config.vasp_nproc,
+                on_exit=lambda rid, rc: finish_job(rid, rc, mcp_tools.PROJECT_REF))
+        except Exception as exc:
+            project.set_run_status(run_id, "inputs-ready")
+            QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
+            return
+        self._set_status(self.tr("Run {} launched locally (PID {})…")
+                         .format(run_id, info["pid"]))
+
     def _on_run_status_change(self, run_id: str, status: str) -> None:
         if self._project is None:
             return
@@ -1043,7 +1129,6 @@ class MainWindow(QMainWindow):
         if self._bridge is None:
             return
         from vaspen.ui.bridge_server import LiveProjectRef
-        from vaspen.mcp_server import tools as mcp_tools
         mcp_tools.PROJECT_REF = LiveProjectRef(self)
 
     def _update_recent_projects_menu(self) -> None:
@@ -1944,6 +2029,7 @@ class MainWindow(QMainWindow):
             self.restoreState(state)
 
     def closeEvent(self, event) -> None:
+        mcp_tools.JOB_MANAGER = JobManager()
         if self._bridge is not None:
             self._bridge.stop()
         if self._single_instance is not None:

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -104,6 +105,41 @@ class SettingsDialog(QDialog):
         potcar_group.setLayout(potcar_form)
         layout.addWidget(potcar_group)
 
+        # ── Local execution ──
+        exec_group = QGroupBox(self.tr("Local Execution (VASP)"))
+        exec_form = QFormLayout()
+
+        vasp_row = QHBoxLayout()
+        self._vasp_path_edit = QLineEdit()
+        self._vasp_path_edit.setPlaceholderText(
+            self.tr("Folder containing bin/ with vasp_std and mpiexec"))
+        vasp_row.addWidget(self._vasp_path_edit, 1)
+        vasp_browse = QPushButton(self.tr("Browse..."))
+        vasp_browse.clicked.connect(self._browse_vasp)
+        vasp_row.addWidget(vasp_browse)
+        exec_form.addRow(self.tr("VASP Root:"), vasp_row)
+
+        self._vasp_exe_combo = MenuButton()
+        self._vasp_exe_combo.addItems(["vasp_std", "vasp_gam", "vasp_ncl"])
+        exec_form.addRow(self.tr("Executable:"), self._vasp_exe_combo)
+
+        self._vasp_nproc_spin = QSpinBox()
+        self._vasp_nproc_spin.setRange(1, 64)
+        self._vasp_nproc_spin.setValue(4)
+        exec_form.addRow(self.tr("MPI Ranks:"), self._vasp_nproc_spin)
+
+        vasp_note = QLabel(self.tr(
+            "Runs are executed IN PLACE in their run directory with "
+            "the local VASP (stdout → vasp.out); the run status "
+            "is set from the process exit code — VASP output "
+            "content is never parsed."
+        ))
+        vasp_note.setWordWrap(True)
+        exec_form.addRow("", vasp_note)
+
+        exec_group.setLayout(exec_form)
+        layout.addWidget(exec_group)
+
         # ── MCP server ──
         mcp_group = QGroupBox(self.tr("MCP Server (AI clients)"))
         mcp_form = QFormLayout()
@@ -151,6 +187,12 @@ class SettingsDialog(QDialog):
         if directory:
             self._potcar_path_edit.setText(directory)
 
+    def _browse_vasp(self) -> None:
+        directory = QFileDialog.getExistingDirectory(
+            self, self.tr("Choose the VASP installation root"))
+        if directory:
+            self._vasp_path_edit.setText(directory)
+
     def _load_settings(self) -> None:
         lang = self._config.language
         self._language_combo.setCurrentIndex(0 if lang == "en" else 1)
@@ -167,6 +209,9 @@ class SettingsDialog(QDialog):
         )
 
         self._potcar_path_edit.setText(self._config.potcar_library_path)
+        self._vasp_path_edit.setText(self._config.vasp_home)
+        self._vasp_exe_combo.setCurrentText(self._config.vasp_executable)
+        self._vasp_nproc_spin.setValue(self._config.vasp_nproc)
         self._mcp_run_python_check.setChecked(self._config.mcp_allow_run_python)
         self._mcp_live_bridge_check.setChecked(self._config.mcp_live_bridge)
 
@@ -179,6 +224,9 @@ class SettingsDialog(QDialog):
             self._poscar_coords_combo.currentIndex() == 0
         )
         self._config.potcar_library_path = self._potcar_path_edit.text()
+        self._config.vasp_home = self._vasp_path_edit.text().strip()
+        self._config.vasp_executable = self._vasp_exe_combo.currentText()
+        self._config.vasp_nproc = self._vasp_nproc_spin.value()
         self._config.mcp_allow_run_python = self._mcp_run_python_check.isChecked()
         self._config.mcp_live_bridge = self._mcp_live_bridge_check.isChecked()
         self._config.sync()

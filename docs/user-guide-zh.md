@@ -418,6 +418,11 @@ my-project/
 - **右键 → 删除计算...** 连同其整个目录一起删除(含输入、帧和输出
   文件,不可撤销——会先确认);状态为 submitted / running 的计算会被
   拒绝删除,请先改状态。
+- **本地执行**:在 编辑 → 首选项 → 本地执行 中填入 VASP 安装根目录
+  (bin/ 含 vasp_std 与 mpiexec)、可执行程序与 MPI 进程数后,右键计算
+  → **本地运行** 即在该 run 目录内原位启动 VASP(stdout → vasp.out,
+  可双击查看);状态随进程退出码自动变为 done / failed——VASPen 绝不
+  解析输出内容。AI 客户端同样可用 submit_run / list_jobs / stop_job。
 - 每个计算带有一张 `run.json` 溯源卡:由哪个结构、什么参数、哪个
   VASPen 版本生成。
 - 双击计算下的**文件**:结构文件在三维视图中打开,文本文件(INCAR、OSZICAR、OUTCAR 等)在内置只读查看器中打开,二进制文件在资源管理器中显示。AI 客户端同样可以读取 run 文件(read_run_file)。
