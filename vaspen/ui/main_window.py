@@ -1096,7 +1096,7 @@ class MainWindow(QMainWindow):
                 self, self.tr("Run Locally"),
                 self.tr("This run already has a running local job."))
             return
-        project.set_run_status(run_id, "running")
+        project.set_run_status(run_id, "running", source="executor")
         self._project_panel.refresh()
         self._set_status(self.tr("Run {} launched locally (PID {})…")
                          .format(run_id, "?"))
@@ -1105,7 +1105,8 @@ class MainWindow(QMainWindow):
                 run_id, run_dir, command, nproc=config.vasp_nproc,
                 on_exit=lambda rid, rc: finish_job(rid, rc, mcp_tools.PROJECT_REF))
         except Exception as exc:
-            project.set_run_status(run_id, "inputs-ready")
+            project.set_run_status(run_id, "inputs-ready",
+                                   source="executor")
             QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
             return
         self._set_status(self.tr("Run {} launched locally (PID {})…")
@@ -1114,10 +1115,16 @@ class MainWindow(QMainWindow):
     def _on_run_status_change(self, run_id: str, status: str) -> None:
         if self._project is None:
             return
+        if self._job_manager.is_running(run_id):
+            QMessageBox.warning(
+                self, self.tr("Set Status"),
+                self.tr("This run has a running local job — stop it "
+                        "before changing its status."))
+            return
         try:
             self._project.set_run_status(run_id, status)
         except ValueError as e:
-            self._set_status(str(e))
+            QMessageBox.warning(self, self.tr("Set Status"), str(e))
             return
         self._project_panel.refresh()
         self._sync_project_tools()

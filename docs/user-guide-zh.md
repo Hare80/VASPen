@@ -403,7 +403,8 @@ my-project/
 - **双击计算**打开其**输入文件编辑器**——与生成对话框完全相同的
   INCAR / KPOINTS 面板,从计算的实际文件装载;点"应用"即写回(所见即
   所写)。文件原文保持只读;修改一律走带校验的面板。右键点击计算可
-  修改状态(inputs-ready → submitted → running → done / failed)。状态
+  修改状态(inputs-ready / submitted / failed,以及有输出文件时
+  的 done——running 由启动计算自动设置,不能手改)。状态
   只是标签——VASPen 绝不解析 VASP 输出文件。
   POTCAR 页按段列出各元素用的赝势（变体名、价电子数、推荐截断能）；
   `*_h` 类过渡金属赝势内嵌的赝氢会明确标注（pseudo-H）——它不属于

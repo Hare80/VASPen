@@ -1299,6 +1299,16 @@ writes the status via `finish_job` (project resolved AT completion;
 deleted runs tolerated). The GUI installs a `JobManager` subclass into
 `tools.JOB_MANAGER` (the LiveProjectRef pattern) whose completion hook
 queues a signal to the main thread (panel refresh + status bar).
+**Status ownership (2026-10-25)**: `running` is set ONLY by the
+launcher (manual writes refused), manual `done` requires outputs on
+disk (CONTCAR/OSZICAR anywhere — file existence, never parsed);
+`failed`/`submitted`/`inputs-ready` stay freely hand-settable (failed
+covers crashed manual runs + stuck labels; inputs-ready is the rerun
+reset). Executor paths write with `source="executor"` and bypass the
+rules; manual entry points (panel menu — which hides "running" and
+greys output-less "done" —, run-editor combo, MCP `set_run_status`)
+additionally refuse while a live local job exists. The run editor
+disables its status combo for a run that IS running.
 Jobs are tracked by the LAUNCHING process — keep the GUI/MCP session
 alive to receive the write-back; a dead launcher leaves the
 calculation running with its label stuck at "running"

@@ -766,6 +766,14 @@ Initialize a new project here?</translation>
       <translation>Run {}: {} (local VASP exited)</translation>
     </message>
     <message>
+      <source>Set Status</source>
+      <translation>Set Status</translation>
+    </message>
+    <message>
+      <source>This run has a running local job — stop it before changing its status.</source>
+      <translation>This run has a running local job — stop it before changing its status.</translation>
+    </message>
+    <message>
       <source>&amp;Re-box Slab...</source>
       <translation>&amp;Re-box Slab...</translation>
     </message>

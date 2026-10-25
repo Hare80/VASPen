@@ -320,12 +320,37 @@ class Project:
         self._manifest["runs"].remove(entry)
         self._write_manifest()
 
-    def set_run_status(self, run_id: str, status: str) -> dict:
+    def set_run_status(self, run_id: str, status: str,
+                       *, source: str = "manual") -> dict:
+        """Set a run's status label.
+
+        Status ownership (§7.17): ``running`` is set ONLY by launching
+        a calculation, and ``done`` claims a completed calculation —
+        manual (``source="manual"``, the default: GUI menu, run
+        editor, MCP set_run_status) writes are refused for ``running``
+        and for ``done`` without calculation outputs on disk. The
+        executor paths (``source="executor"``: submit_run, the local
+        launcher, finish_job) bypass these rules. ``failed``,
+        ``submitted`` and ``inputs-ready`` are always settable by hand
+        (failed covers crashed manual runs and stuck labels;
+        inputs-ready is the rerun reset).
+        """
         if status not in RUN_STATUSES:
             raise ValueError(
                 f"Status must be one of {', '.join(RUN_STATUSES)} "
                 f"(got {status!r}).")
         entry = self.run_entry(run_id)
+        if source != "executor":
+            if status == "running":
+                raise ValueError(
+                    "Status 'running' is set only by launching a "
+                    "calculation (Run Locally / submit_run) — not by "
+                    "hand.")
+            if status == "done" and not self._has_outputs(run_id):
+                raise ValueError(
+                    "Status 'done' needs calculation outputs "
+                    "(CONTCAR/OSZICAR) in the run directory — run the "
+                    "calculation first, or use 'failed'.")
         entry["status"] = status
         entry["status_changed"] = _now()
         # keep the provenance card in sync
@@ -340,6 +365,12 @@ class Project:
                 pass  # panel metadata is authoritative; card is best-effort
         self._write_manifest()
         return dict(entry)
+
+    def _has_outputs(self, run_id: str) -> bool:
+        """CONTCAR/OSZICAR anywhere in the run dir (NEB frames
+        included) — file EXISTENCE only, contents are never parsed."""
+        return any(f.name in ("CONTCAR", "OSZICAR")
+                   for f in self.run_files(run_id))
 
     def run_parameters(self, run_id: str) -> dict:
         """The run's parameter dict from its provenance card."""

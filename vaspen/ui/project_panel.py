@@ -188,11 +188,17 @@ class ProjectPanel(QWidget):
             menu.addSeparator()
             entry = self._project.run_entry(ident)
             status_menu = menu.addMenu(self.tr("Set Status"))
+            # manual-legal statuses only: "running" belongs to the
+            # launcher; "done" claims outputs that must exist
+            has_outputs = self._project._has_outputs(ident)
             for status in RUN_STATUSES:
-                act: QAction = status_menu.addAction(
-                    _status_text(status))
+                if status == "running":
+                    continue
+                act: QAction = status_menu.addAction(_status_text(status))
                 act.setCheckable(True)
                 act.setChecked(entry.get("status") == status)
+                if status == "done" and not has_outputs:
+                    act.setEnabled(False)
                 act.triggered.connect(
                     lambda checked=False, s=status, i=ident:
                     self.run_status_change_requested.emit(i, s))

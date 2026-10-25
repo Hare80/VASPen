@@ -481,8 +481,9 @@ my-project/
   run's actual files; Apply writes them back (what you see is what
   is written). Raw file text stays read-only; changes go through the
   validated panels. Right-click a run to change its status
-  (inputs-ready → submitted → running → done / failed). Statuses are
-  labels — VASPen never parses VASP output files.
+  (inputs-ready / submitted / failed, plus done once output files
+  exist — running is set automatically by launching, never by hand).
+  Statuses are labels — VASPen never parses VASP output files.
   The POTCAR tab lists one row per element — which pseudopotential
   variant it uses, valence count and recommended cutoff; the
   pseudo-hydrogen embedded in `*_h` transition-metal potentials is

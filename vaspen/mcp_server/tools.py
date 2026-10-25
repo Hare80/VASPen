@@ -1305,8 +1305,14 @@ def create_run(name: str, preset: str = "scf",
 
 @tool
 def set_run_status(run_id: str, status: str) -> dict:
-    """Change a run's status (labels only — VASP outputs are never
-    parsed). Whitelist: inputs-ready, submitted, running, done, failed.
+    """Change a run's status label BY HAND (VASP outputs are never
+    parsed). Whitelist: inputs-ready, submitted, running, done, failed
+    — with ownership rules: "running" can only be set by launching a
+    calculation (submit_run), and "done" requires calculation outputs
+    (CONTCAR/OSZICAR) in the run directory. "failed",
+    "submitted" and "inputs-ready" are always allowed (failed covers
+    crashed manual runs and stuck labels; inputs-ready is the rerun
+    reset). Refused while a local job for the run is live.
 
     Args:
         run_id: Run id from the project (e.g. "001-scf-fe3o4").
@@ -1314,6 +1320,10 @@ def set_run_status(run_id: str, status: str) -> dict:
     """
     with SESSION.lock:
         project = _require_project()
+        if JOB_MANAGER.is_running(run_id):
+            raise RuntimeError(
+                f"Run {run_id} has a running local job — stop_job it "
+                "before changing its status.")
         entry = project.set_run_status(run_id, status)
         return {"ok": True, "run": entry}
 
@@ -1582,12 +1592,14 @@ def submit_run(run_id: str, executable: str | None = None,
         def _on_exit(rid: str, returncode: int) -> None:
             finish_job(rid, returncode, PROJECT_REF)
 
-        project.set_run_status(run_id, "running")
+        project.set_run_status(run_id, "running",
+                                   source="executor")
         try:
             info = JOB_MANAGER.start(run_id, run_dir, command,
                                      nproc=nproc, on_exit=_on_exit)
         except Exception:
-            project.set_run_status(run_id, "inputs-ready")
+            project.set_run_status(run_id, "inputs-ready",
+                                   source="executor")
             raise
         return {"ok": True,
                 "run": dict(project.run_entry(run_id)),

@@ -67,12 +67,26 @@ def test_panel_double_click_opens_structure(window, project, qtbot):
 
 def test_run_status_change_updates_project(window, project):
     window._adopt_project(project)
-    window._on_run_status_change("001-scf", "running")
-    assert project.run_entry("001-scf")["status"] == "running"
+    window._on_run_status_change("001-scf", "submitted")
+    assert project.run_entry("001-scf")["status"] == "submitted"
     assert _run_items(window._project_panel) == ["001-scf"]
     # statuses render in the tree's second column
     runs_root = window._project_panel._tree.topLevelItem(1)
-    assert runs_root.child(0).text(1) == "running"
+    assert runs_root.child(0).text(1) == "submitted"
+
+
+def test_manual_done_without_outputs_blocked_with_box(
+        window, project, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    warned = []
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.warning",
+        staticmethod(lambda *a, **k: warned.append(a) or QMessageBox.Ok))
+    window._adopt_project(project)
+    window._on_run_status_change("001-scf", "done")
+    assert warned  # core refused; the panel-menu path shows a box
+    assert project.run_entry("001-scf")["status"] == "inputs-ready"
 
 
 def test_close_project_clears_panel(window, project):

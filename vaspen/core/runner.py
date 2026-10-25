@@ -238,7 +238,8 @@ def finish_job(run_id: str, returncode: int, project_ref) -> None:
     if project is None:
         return
     try:
-        project.set_run_status(run_id,
-                               "done" if returncode == 0 else "failed")
+        project.set_run_status(
+            run_id, "done" if returncode == 0 else "failed",
+            source="executor")
     except ValueError:
         pass  # run deleted while its job was still running

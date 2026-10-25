@@ -212,7 +212,8 @@ def test_remove_run_unknown_id(project: Project):
 
 def test_remove_run_refuses_active_unless_forced(project: Project):
     project.add_run("r", "scf", {}, "s", "sha256:x", "gui")
-    project.set_run_status("001-r", "running")
+    project.set_run_status("001-r", "running",
+                             source="executor")
     with pytest.raises(ValueError, match="refusing"):
         project.remove_run("001-r")
     assert project.runs  # untouched
@@ -434,3 +435,33 @@ def test_register_structure_file_changed_content_registers_new(
     assert len(project.structures) == 2  # changed file = new material
     assert digest == sha256_file(src)
     assert digest != project.structures[0]["digest"]
+
+
+def test_set_run_status_manual_ownership_rules(project: Project):
+    project.add_run("r", "scf", {}, "s", "sha256:x", "gui")
+    # manual "running" refused — only the launcher may claim it
+    with pytest.raises(ValueError, match="not by hand"):
+        project.set_run_status("001-r", "running")
+    # manual "done" without outputs refused
+    with pytest.raises(ValueError, match="needs calculation outputs"):
+        project.set_run_status("001-r", "done")
+    # manual "failed"/"submitted"/"inputs-ready" always fine
+    assert project.set_run_status("001-r", "failed")["status"] == "failed"
+    assert project.set_run_status(
+        "001-r", "submitted")["status"] == "submitted"
+    # outputs on disk unlock manual "done"
+    (project.run_dir("001-r") / "OSZICAR").write_text("x",
+                                                      encoding="utf-8")
+    assert project.set_run_status("001-r", "done")["status"] == "done"
+    # the executor bypasses the rules
+    assert project.set_run_status(
+        "001-r", "running", source="executor")["status"] == "running"
+
+
+def test_has_outputs_recursive_for_neb(project: Project):
+    project.add_run("n", "neb", {}, "s", "sha256:x", "gui")
+    assert project._has_outputs("001-n") is False
+    frame = project.run_dir("001-n") / "03"
+    frame.mkdir()
+    (frame / "OSZICAR").write_text("x", encoding="utf-8")
+    assert project._has_outputs("001-n") is True

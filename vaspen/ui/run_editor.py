@@ -96,7 +96,9 @@ class RunEditorDialog(QDialog):
             info_bar.addWidget(self._structure_label)
         self._status_combo = QComboBox()
         for status in RUN_STATUSES:
-            self._status_combo.addItem(status)  # canonical manifest values
+            if status == "running":
+                continue  # owned by the launcher, not hand-editable
+            self._status_combo.addItem(status)  # canonical values
         info_bar.addStretch(1)
         info_bar.addWidget(QLabel(self.tr("Status:")))
         info_bar.addWidget(self._status_combo)
@@ -226,9 +228,16 @@ class RunEditorDialog(QDialog):
     def _load(self) -> None:
         run_dir = self._project.run_dir(self._run_id)
         entry = self._entry
+        current = (entry["status"] if entry["status"]
+                   in ("inputs-ready", "submitted", "done", "failed")
+                   else "inputs-ready")
         self._status_combo.setCurrentIndex(
-            RUN_STATUSES.index(entry["status"])
-            if entry["status"] in RUN_STATUSES else 0)
+            [self._status_combo.itemText(i)
+             for i in range(self._status_combo.count())].index(current))
+        if entry["status"] == "running":
+            # a live calculation owns the status; Apply must not be
+            # able to silently demote it
+            self._status_combo.setEnabled(False)
 
         incar_path = run_dir / "INCAR"
         if incar_path.exists():
@@ -307,8 +316,13 @@ class RunEditorDialog(QDialog):
             QMessageBox.critical(self, self.tr("Run: {}").format(
                 self._run_id), str(exc))
             return
-        self._project.set_run_status(
-            self._run_id, self._status_combo.currentText())
+        try:
+            self._project.set_run_status(
+                self._run_id, self._status_combo.currentText())
+        except ValueError as exc:
+            QMessageBox.warning(self, self.tr("Run: {}").format(
+                self._run_id), str(exc))
+            return
         self._project.add_edition(self._run_id, "gui")
         logger.info("Run inputs edited: %s", self._run_id)
         self.accept()

@@ -286,3 +286,25 @@ def test_regen_poscar_missing_structure_errors(qtbot, tmp_path,
     dlg._on_regen_poscar()
     assert criticals
     assert not (project.run_dir("001-scf") / "POSCAR").exists()
+
+
+def test_editor_status_combo_manual_only(qtbot, project_with_runs,
+                                         monkeypatch):
+    """No 'running' choice; 'done' without outputs is refused on
+    Apply with a warning and the dialog stays open."""
+    from PySide6.QtWidgets import QMessageBox
+
+    project = project_with_runs
+    warned = []
+    monkeypatch.setattr(
+        "vaspen.ui.run_editor.QMessageBox.warning",
+        staticmethod(lambda *a, **k: warned.append(a) or QMessageBox.Ok))
+    dlg = RunEditorDialog(project, "001-scf")
+    qtbot.addWidget(dlg)
+    items = [dlg._status_combo.itemText(i)
+             for i in range(dlg._status_combo.count())]
+    assert "running" not in items
+    dlg._status_combo.setCurrentText("done")
+    dlg._on_apply()
+    assert warned
+    assert project.run_entry("001-scf")["status"] == "inputs-ready"

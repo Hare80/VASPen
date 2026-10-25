@@ -1062,3 +1062,28 @@ def test_list_and_stop_jobs(tmp_path, monkeypatch):
     assert mcp_server.list_jobs()["jobs"] == []
     with pytest.raises(ToolError, match="No running"):
         mcp_server.stop_job(run_id)
+
+
+def test_set_run_status_manual_ownership(tmp_path):
+    project = Project.create(tmp_path / "proj", "T")
+    mcp_tools.PROJECT_REF.set(project)
+    project.add_run("r", "scf", {}, "s", "sha256:x", "gui")
+    with pytest.raises(ToolError, match="not by hand"):
+        mcp_server.set_run_status("001-r", "running")
+    with pytest.raises(ToolError, match="needs calculation outputs"):
+        mcp_server.set_run_status("001-r", "done")
+    assert mcp_server.set_run_status(
+        "001-r", "failed")["run"]["status"] == "failed"
+    # live local job → refused regardless of the target status
+    class _LiveManager:
+        @staticmethod
+        def is_running(run_id):
+            return True
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(mcp_tools, "JOB_MANAGER", _LiveManager())
+    try:
+        with pytest.raises(ToolError, match="stop_job"):
+            mcp_server.set_run_status("001-r", "failed")
+    finally:
+        monkey.undo()
