@@ -1540,9 +1540,12 @@ def submit_run(run_id: str, executable: str | None = None,
     the status flips to running now and to done/failed on process exit
     (exit-code only — VASP outputs are never parsed). Requires the
     local VASP installation root configured in the VASPen Preferences
-    (Local Execution). For NEB runs make sure the MPI rank count is a
-    multiple of IMAGES+1 — VASP itself enforces the layout, this tool
-    does not.
+    (Local Execution). The job is tracked by THIS process — keep the
+    session (GUI window or this MCP server) alive to receive the
+    status write-back; if the launcher exits, the calculation keeps
+    running but its label stays "running" until set by hand. For NEB
+    runs make sure the MPI rank count is a multiple of IMAGES+1 — VASP
+    itself enforces the layout, this tool does not.
 
     Args:
         run_id: Run id from the project.

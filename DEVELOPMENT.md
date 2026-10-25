@@ -1299,8 +1299,11 @@ writes the status via `finish_job` (project resolved AT completion;
 deleted runs tolerated). The GUI installs a `JobManager` subclass into
 `tools.JOB_MANAGER` (the LiveProjectRef pattern) whose completion hook
 queues a signal to the main thread (panel refresh + status bar).
-Crash-orphaned "running" labels are NOT auto-corrected — the user/AI
-sets them by hand. A remote (SSH) backend slots in behind the same
+Jobs are tracked by the LAUNCHING process — keep the GUI/MCP session
+alive to receive the write-back; a dead launcher leaves the
+calculation running with its label stuck at "running"
+(smoke-verified 2026-10-25). Crash-orphaned "running" labels are NOT
+auto-corrected — the user/AI sets them by hand. A remote (SSH) backend slots in behind the same
 JobManager surface (roadmap).
 
 ---
