@@ -403,8 +403,8 @@ Initialize a new project here?</source>
             <translation>关于 VASPen</translation>
         </message>
         <message>
-            <source>&lt;h2&gt;VASPen v%1&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
-            <translation>&lt;h2&gt;VASPen v%1&lt;/h2&gt;&lt;p&gt;用于 VASP 第一性原理计算的跨平台图形界面。&lt;/p&gt;&lt;p&gt;&lt;b&gt;构建于：&lt;/b&gt; PySide6、ASE、pymatgen、Qt 原生 OpenGL&lt;/p&gt;&lt;p&gt;免费开源（MIT 许可证）。&lt;/p&gt;</translation>
+            <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
+            <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;用于 VASP 第一性原理计算的跨平台图形界面。&lt;/p&gt;&lt;p&gt;&lt;b&gt;构建于：&lt;/b&gt; PySide6、ASE、pymatgen、Qt 原生 OpenGL&lt;/p&gt;&lt;p&gt;免费开源（MIT 许可证）。&lt;/p&gt;</translation>
         </message>
         <message>
             <source>(No recent files)</source>
@@ -769,8 +769,8 @@ Initialize a new project here?</source>
             <translation>该计算已有正在运行的本地任务。</translation>
         </message>
         <message>
-            <source>Run {} launched locally (PID {})…</source>
-            <translation>计算 {} 已本地启动（PID {}）…</translation>
+            <source>Run {} launched locally ({} × {}, PID {})…</source>
+            <translation>计算 {} 已本地启动（{} × {}，PID {}）…</translation>
         </message>
         <message>
             <source>Run {}: {} (local VASP exited)</source>
@@ -783,6 +783,38 @@ Initialize a new project here?</source>
         <message>
             <source>This run has a running local job — stop it before changing its status.</source>
             <translation>该计算有正在运行的本地任务——请先停止再修改状态。</translation>
+        </message>
+        <message>
+            <source>Stop All</source>
+            <translation>全部停止</translation>
+        </message>
+        <message>
+            <source>{} job(s) running</source>
+            <translation>{} 个任务运行中</translation>
+        </message>
+        <message>
+            <source>Stopping run {}…</source>
+            <translation>正在停止计算 {}…</translation>
+        </message>
+        <message>
+            <source>Local Jobs Running</source>
+            <translation>有本地任务在运行</translation>
+        </message>
+        <message>
+            <source>{} local job(s) are still running. Stop them before closing, or leave them running (they finish on their own, but their status write-back is lost).</source>
+            <translation>仍有 {} 个本地任务在运行。关闭前停止它们，或让它们继续运行（会自行跑完，但状态回写将丢失）。</translation>
+        </message>
+        <message>
+            <source>Stop Jobs</source>
+            <translation>停止任务</translation>
+        </message>
+        <message>
+            <source>Keep Running</source>
+            <translation>继续运行</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
         </message>
     <message><source>&amp;Re-box Slab...</source><translation>重新装盒(&amp;R)...</translation></message><message><source>Re-apply the vacuum of a structure that already carries it (e.g. a cut surface)</source><translation>重新施加已有结构的真空层(例如切面)</translation></message><message><source>Re-box Slab</source><translation>重新装盒</translation></message><message><source>Re-boxing requires a periodic structure (a full-rank cell with periodic boundary conditions).</source><translation>重新装盒需要周期结构（满秩晶胞且具有周期性边界条件）。</translation></message><message><source>Slab re-boxed (vacuum along c).</source><translation>已重新装盒切面（真空沿 c 方向）。</translation></message><message><source>Creating a supercell</source><translation>创建超胞</translation></message><message><source>Load a bulk structure before cleaving a surface.</source><translation>解理表面前请先加载一个体相结构。</translation></message><message><source>No Structure</source><translation>没有结构</translation></message><message><source>Partial Occupancy</source><translation>部分占据</translation></message><message><source>Symmetry</source><translation>对称性</translation></message><message><source>This structure has partial occupancy (disorder).
 The VASP POSCAR format does not support fractional occupancy — the saved file will contain only the dominant species per site and the composition information will be lost.
@@ -2638,6 +2670,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Run Locally</source>
             <translation>本地运行</translation>
+        </message>
+        <message>
+            <source>Stop Job</source>
+            <translation>停止任务</translation>
         </message>
     </context>
 

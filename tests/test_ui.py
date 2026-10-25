@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from vaspen import __version__
 from ase import Atoms
 from ase.io import read as ase_read
 from ase.io import write as ase_write
@@ -1998,3 +1999,72 @@ def test_welcome_project_activated_opens_project(window, qtbot, tmp_path):
     assert window._project is not None
     assert window._project_panel._header.text() == "Welcome Demo"
     assert window._config.recent_projects == [str(project.root)]
+
+
+def test_about_dialog_opens(window, monkeypatch):
+    """Regression: the old Qt-C++ .arg() call raised AttributeError in
+    the slot — clicking Help → About VASPen did nothing."""
+    shown = []
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.about",
+        staticmethod(lambda *a, **k: shown.append(a[1:])))
+    window._on_about()  # must not raise
+    assert shown and f"v{__version__}" in shown[0][1]
+
+
+def test_jobs_chip_and_stop_all(window, monkeypatch):
+    class _FakeManager:
+        def __init__(self):
+            self.stopped = []
+            self._jobs = []
+        def jobs(self):
+            return self._jobs
+        def stop(self, run_id):
+            self.stopped.append(run_id)
+            return True
+        def is_running(self, run_id):
+            return any(j["run_id"] == run_id for j in self._jobs)
+
+    fake = _FakeManager()
+    monkeypatch.setattr(window, "_job_manager", fake)
+    fake._jobs = [{"run_id": "001-x"}]
+    window._refresh_jobs_chip()
+    assert not window._jobs_chip.isHidden()
+    assert "1" in window._jobs_label.text()
+    window._on_stop_all_jobs()
+    assert fake.stopped == ["001-x"]
+    fake._jobs = []
+    window._refresh_jobs_chip()
+    assert window._jobs_chip.isHidden()
+
+
+
+def test_close_warns_about_live_jobs(window, monkeypatch):
+    """Cancel keeps the window open; Stop drains the (fake) jobs."""
+    from PySide6.QtGui import QCloseEvent
+
+    class _FakeManager:
+        def __init__(self):
+            self.stopped = []
+        def jobs(self):
+            return [{"run_id": "001-x"}]
+        def stop(self, run_id):
+            self.stopped.append(run_id)
+            return True
+
+    fake = _FakeManager()
+    monkeypatch.setattr(window, "_job_manager", fake)
+
+    monkeypatch.setattr(
+        window, "_ask_close_with_jobs", lambda n: "cancel")
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert not event.isAccepted()  # cancel blocks closing
+    assert fake.stopped == []
+
+    monkeypatch.setattr(
+        window, "_ask_close_with_jobs", lambda n: "stop")
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert event.isAccepted()
+    assert fake.stopped == ["001-x"]

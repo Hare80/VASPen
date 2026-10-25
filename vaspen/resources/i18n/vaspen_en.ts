@@ -394,8 +394,8 @@ Initialize a new project here?</translation>
       <translation>About VASPen</translation>
     </message>
     <message>
-      <source>&lt;h2&gt;VASPen v%1&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
-      <translation>&lt;h2&gt;VASPen v%1&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</translation>
+      <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
+      <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</translation>
     </message>
     <message>
       <source>(No recent files)</source>
@@ -758,8 +758,8 @@ Initialize a new project here?</translation>
       <translation>This run already has a running local job.</translation>
     </message>
     <message>
-      <source>Run {} launched locally (PID {})…</source>
-      <translation>Run {} launched locally (PID {})…</translation>
+      <source>Run {} launched locally ({} × {}, PID {})…</source>
+      <translation>Run {} launched locally ({} × {}, PID {})…</translation>
     </message>
     <message>
       <source>Run {}: {} (local VASP exited)</source>
@@ -772,6 +772,38 @@ Initialize a new project here?</translation>
     <message>
       <source>This run has a running local job — stop it before changing its status.</source>
       <translation>This run has a running local job — stop it before changing its status.</translation>
+    </message>
+    <message>
+      <source>Stop All</source>
+      <translation>Stop All</translation>
+    </message>
+    <message>
+      <source>{} job(s) running</source>
+      <translation>{} job(s) running</translation>
+    </message>
+    <message>
+      <source>Stopping run {}…</source>
+      <translation>Stopping run {}…</translation>
+    </message>
+    <message>
+      <source>Local Jobs Running</source>
+      <translation>Local Jobs Running</translation>
+    </message>
+    <message>
+      <source>{} local job(s) are still running. Stop them before closing, or leave them running (they finish on their own, but their status write-back is lost).</source>
+      <translation>{} local job(s) are still running. Stop them before closing, or leave them running (they finish on their own, but their status write-back is lost).</translation>
+    </message>
+    <message>
+      <source>Stop Jobs</source>
+      <translation>Stop Jobs</translation>
+    </message>
+    <message>
+      <source>Keep Running</source>
+      <translation>Keep Running</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
     </message>
     <message>
       <source>&amp;Re-box Slab...</source>
@@ -2756,6 +2788,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Run Locally</source>
       <translation>Run Locally</translation>
+    </message>
+    <message>
+      <source>Stop Job</source>
+      <translation>Stop Job</translation>
     </message>
   </context>
   

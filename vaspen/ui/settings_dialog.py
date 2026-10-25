@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -32,12 +33,21 @@ class SettingsDialog(QDialog):
         self._config = AppConfig()
 
         self.setWindowTitle(self.tr("Preferences"))
-        self.resize(500, 350)
+        self.resize(520, 560)
+        self.setMinimumSize(420, 360)
         self._build_ui()
         self._load_settings()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        # the dialog grew past small screens — the groups live in a
+        # scroll area so the window can shrink and still reach every
+        # setting; buttons stay pinned below
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        body = QWidget()
+        layout = QVBoxLayout(body)
 
         # ── General ──
         gen_group = QGroupBox(self.tr("General"))
@@ -171,12 +181,15 @@ class SettingsDialog(QDialog):
         mcp_group.setLayout(mcp_form)
         layout.addWidget(mcp_group)
 
-        # ── Buttons ──
         layout.addStretch()
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+
+        # ── Buttons ──
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        outer.addWidget(buttons)
 
     def _browse_potcar(self) -> None:
         directory = QFileDialog.getExistingDirectory(

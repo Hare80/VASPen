@@ -40,6 +40,7 @@ class ProjectPanel(QWidget):
     run_status_change_requested = Signal(str, str)  # run id, status
     run_parameters_requested = Signal(str)           # run id
     run_local_requested = Signal(str)                # run id
+    stop_job_requested = Signal(str)                 # run id
     run_deleted = Signal(str)                        # run id
     file_open_requested = Signal(str)                # text file path
     add_current_structure_requested = Signal()
@@ -47,6 +48,7 @@ class ProjectPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._project: Project | None = None
+        self._job_is_running = None  # callable(run_id) -> bool
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -182,9 +184,16 @@ class ProjectPanel(QWidget):
             act_params = menu.addAction(self.tr("Edit Inputs…"))
             act_params.triggered.connect(
                 lambda: self.run_parameters_requested.emit(ident))
-            act_run = menu.addAction(self.tr("Run Locally"))
-            act_run.triggered.connect(
-                lambda: self.run_local_requested.emit(ident))
+            live = (self._job_is_running(ident)
+                    if self._job_is_running else False)
+            if live:
+                act_stop = menu.addAction(self.tr("Stop Job"))
+                act_stop.triggered.connect(
+                    lambda: self.stop_job_requested.emit(ident))
+            else:
+                act_run = menu.addAction(self.tr("Run Locally"))
+                act_run.triggered.connect(
+                    lambda: self.run_local_requested.emit(ident))
             menu.addSeparator()
             entry = self._project.run_entry(ident)
             status_menu = menu.addMenu(self.tr("Set Status"))
@@ -223,6 +232,11 @@ class ProjectPanel(QWidget):
                     self.add_current_structure_requested.emit)
         if not menu.isEmpty():
             menu.exec(self._tree.viewport().mapToGlobal(pos))
+
+    def set_job_running_predicate(self, predicate) -> None:
+        """callable(run_id) -> bool: is a local job live for this run?
+        The context menu swaps Run Locally for Stop Job accordingly."""
+        self._job_is_running = predicate
 
     def _on_delete_run(self, run_id: str) -> None:
         """Confirm, then remove the run (manifest entry + directory)."""

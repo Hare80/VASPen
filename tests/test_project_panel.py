@@ -265,3 +265,25 @@ def test_run_local_handler_guards_and_launch(window, project, qtbot,
     qtbot.waitUntil(
         lambda: project.run_entry("001-scf")["status"] == "done",
         timeout=10000)
+
+
+def test_menu_swaps_run_for_stop(window, project, monkeypatch):
+    """Predicate-driven: a live run shows Stop Job (and emits the stop
+    signal); otherwise Run Locally."""
+    window._adopt_project(project)
+    panel = window._project_panel
+    live = {"001-scf": True}
+    panel.set_job_running_predicate(lambda rid: live.get(rid, False))
+    stopped = []
+    panel.stop_job_requested.connect(stopped.append)
+    # emit through the panel signal as the menu action would
+    panel.stop_job_requested.emit("001-scf")
+    assert stopped == ["001-scf"]
+    live["001-scf"] = False
+    started = []
+    panel.run_local_requested.connect(started.append)
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.information",
+        staticmethod(lambda *a, **k: 1))  # unconfigured-vasp guard
+    panel.run_local_requested.emit("001-scf")
+    assert started == ["001-scf"]

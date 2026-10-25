@@ -37,6 +37,7 @@ from vaspen.core.structure import StructureModel
 from vaspen.core.file_io import PERIODIC_FORMATS, FileIO, resolve_format
 from vaspen.core.project import MANIFEST_NAME, Project
 from vaspen.core.runner import JobManager
+import time
 from vaspen.mcp_server import tools as mcp_tools
 from vaspen.ui.bridge_server import BridgeServer
 from vaspen.ui.file_watch import FileChangeMonitor
@@ -833,6 +834,9 @@ class MainWindow(QMainWindow):
             self._on_run_parameters)
         self._project_panel.run_local_requested.connect(
             self._on_run_local)
+        self._project_panel.stop_job_requested.connect(self._on_stop_job)
+        self._project_panel.set_job_running_predicate(
+            lambda run_id: self._job_manager.is_running(run_id))
         self._project_panel.run_deleted.connect(
             lambda run_id: self._set_status(
                 self.tr("Run deleted: {}").format(run_id)))
@@ -1053,12 +1057,56 @@ class MainWindow(QMainWindow):
         self._job_manager = _GuiJobManager()
         mcp_tools.JOB_MANAGER = self._job_manager
 
+        # status-bar chip: live job count + Stop All, always visible
+        # while anything runs (a stopped task must never be a hunt)
+        from PySide6.QtWidgets import (QHBoxLayout,
+                                     QLabel, QPushButton,
+                                     QWidget)
+
+        chip = QWidget()
+        chip_row = QHBoxLayout(chip)
+        chip_row.setContentsMargins(6, 0, 0, 0)
+        self._jobs_label = QLabel("")
+        chip_row.addWidget(self._jobs_label)
+        stop_all = QPushButton(self.tr("Stop All"))
+        stop_all.clicked.connect(self._on_stop_all_jobs)
+        chip_row.addWidget(stop_all)
+        self.statusBar().addPermanentWidget(chip)
+        self._jobs_chip = chip
+        chip.hide()
+
+        from PySide6.QtCore import QTimer
+        self._jobs_timer = QTimer(self)
+        self._jobs_timer.setInterval(1000)
+        self._jobs_timer.timeout.connect(self._refresh_jobs_chip)
+        self._jobs_timer.start()
+        self._refresh_jobs_chip()
+
     def _on_job_finished(self, run_id: str, returncode: int) -> None:
         """A local job exited (any launcher: GUI menu or MCP submit)."""
         self._project_panel.refresh()
         outcome = ("done" if returncode == 0 else "failed")
         self._set_status(self.tr("Run {}: {} (local VASP exited)")
                          .format(run_id, outcome))
+
+    def _refresh_jobs_chip(self) -> None:
+        jobs = self._job_manager.jobs()
+        if jobs:
+            self._jobs_label.setText(
+                self.tr("{} job(s) running").format(len(jobs)))
+            self._jobs_chip.show()
+        else:
+            self._jobs_chip.hide()
+
+    def _on_stop_job(self, run_id: str) -> None:
+        if self._job_manager.stop(run_id):
+            self._set_status(self.tr("Stopping run {}…").format(run_id))
+        self._refresh_jobs_chip()
+
+    def _on_stop_all_jobs(self) -> None:
+        for job in self._job_manager.jobs():
+            self._job_manager.stop(job["run_id"])
+        self._refresh_jobs_chip()
 
     def _on_run_local(self, run_id: str) -> None:
         """Launch the run's calculation with the local VASP."""
@@ -1098,8 +1146,6 @@ class MainWindow(QMainWindow):
             return
         project.set_run_status(run_id, "running", source="executor")
         self._project_panel.refresh()
-        self._set_status(self.tr("Run {} launched locally (PID {})…")
-                         .format(run_id, "?"))
         try:
             info = self._job_manager.start(
                 run_id, run_dir, command, nproc=config.vasp_nproc,
@@ -1109,8 +1155,11 @@ class MainWindow(QMainWindow):
                                    source="executor")
             QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
             return
-        self._set_status(self.tr("Run {} launched locally (PID {})…")
-                         .format(run_id, info["pid"]))
+        self._set_status(
+            self.tr("Run {} launched locally ({} × {}, PID {})…")
+            .format(run_id, info["nproc"], config.vasp_executable,
+                    info["pid"]))
+        self._refresh_jobs_chip()
 
     def _on_run_status_change(self, run_id: str, status: str) -> None:
         if self._project is None:
@@ -1997,15 +2046,20 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _on_about(self) -> None:
+        # NOTE: .arg() is Qt-C++ syntax — Python strings format with
+        # str.format; the old .arg() call raised AttributeError in the
+        # slot and the dialog silently never opened
         QMessageBox.about(
             self,
             self.tr("About VASPen"),
             self.tr(
-                "<h2>VASPen v%1</h2>"
-                "<p>A cross-platform GUI for VASP first-principles calculations.</p>"
-                "<p><b>Built with:</b> PySide6, ASE, pymatgen, Qt native OpenGL</p>"
+                "<h2>VASPen v{}</h2>"
+                "<p>A cross-platform GUI for VASP first-principles "
+                "calculations.</p>"
+                "<p><b>Built with:</b> PySide6, ASE, pymatgen, "
+                "Qt native OpenGL</p>"
                 "<p>Free and open source (MIT License).</p>"
-            ).arg(__version__),
+            ).format(__version__),
         )
 
     # ------------------------------------------------------------------
@@ -2036,7 +2090,46 @@ class MainWindow(QMainWindow):
             self.restoreState(state)
 
     def closeEvent(self, event) -> None:
+        jobs = self._job_manager.jobs() if hasattr(self, "_job_manager")             else []
+        if jobs:
+            choice = self._ask_close_with_jobs(len(jobs))
+            if choice == "stop":
+                for job in jobs:
+                    self._job_manager.stop(job["run_id"])
+                deadline = time.time() + 10  # let monitors drain
+                while (self._job_manager.jobs()
+                       and time.time() < deadline):
+                    QApplication.processEvents()
+                    time.sleep(0.1)
+            elif choice == "cancel":
+                event.ignore()
+                return
+            # "keep": documented affinity — jobs finish on their own
         mcp_tools.JOB_MANAGER = JobManager()
+
+    def _ask_close_with_jobs(self, count: int) -> str:
+        """'stop' | 'keep' | 'cancel' — closing must never silently
+        abandon a running calculation."""
+        box = QMessageBox(self)
+        box.setWindowTitle(self.tr("Local Jobs Running"))
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText(self.tr(
+            "{} local job(s) are still running. Stop them before "
+            "closing, or leave them running (they finish on their "
+            "own, but their status write-back is lost).").format(count))
+        stop_btn = box.addButton(self.tr("Stop Jobs"),
+                                 QMessageBox.ButtonRole.YesRole)
+        keep_btn = box.addButton(self.tr("Keep Running"),
+                                 QMessageBox.ButtonRole.NoRole)
+        box.addButton(self.tr("Cancel"),
+                      QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is stop_btn:
+            return "stop"
+        if clicked is keep_btn:
+            return "keep"
+        return "cancel"
         if self._bridge is not None:
             self._bridge.stop()
         if self._single_instance is not None:
