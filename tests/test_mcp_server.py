@@ -1060,7 +1060,7 @@ def test_list_and_stop_jobs(tmp_path, monkeypatch):
         _time.sleep(0.05)
     assert project.run_entry(run_id)["status"] == "failed"
     assert mcp_server.list_jobs()["jobs"] == []
-    with pytest.raises(ToolError, match="No running"):
+    with pytest.raises(ToolError, match="no live job"):
         mcp_server.stop_job(run_id)
 
 

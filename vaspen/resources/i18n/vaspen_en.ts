@@ -806,6 +806,22 @@ Initialize a new project here?</translation>
       <translation>Cancel</translation>
     </message>
     <message>
+      <source>Stop Job</source>
+      <translation>Stop Job</translation>
+    </message>
+    <message>
+      <source>Could not stop: {}</source>
+      <translation>Could not stop: {}</translation>
+    </message>
+    <message>
+      <source>Could not stop: {} — they keep running.</source>
+      <translation>Could not stop: {} — they keep running.</translation>
+    </message>
+    <message>
+      <source>Could not stop run {}: {}</source>
+      <translation>Could not stop run {}: {}</translation>
+    </message>
+    <message>
       <source>&amp;Re-box Slab...</source>
       <translation>&amp;Re-box Slab...</translation>
     </message>

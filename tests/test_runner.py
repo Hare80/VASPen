@@ -7,6 +7,7 @@ spawn ``sys.executable -c`` stand-ins.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -122,7 +123,7 @@ def test_job_duplicate_refused(tmp_path):
         with pytest.raises(RuntimeError, match="already"):
             manager.start("003-x", tmp_path, _python_command("pass"))
     finally:
-        assert manager.stop("003-x") is True
+        assert manager.stop("003-x") == (True, None)
     deadline = time.time() + 10
     while manager.is_running("003-x") and time.time() < deadline:
         time.sleep(0.05)
@@ -134,7 +135,7 @@ def test_stop_terminates_tree_and_reports_failure(tmp_path):
     manager.start("004-x", tmp_path,
                   _python_command("import time; time.sleep(60)"),
                   on_exit=lambda rid, rc: seen.append(rc))
-    assert manager.stop("004-x") is True
+    assert manager.stop("004-x") == (True, None)
     deadline = time.time() + 10
     while manager.is_running("004-x") and time.time() < deadline:
         time.sleep(0.05)
@@ -143,7 +144,8 @@ def test_stop_terminates_tree_and_reports_failure(tmp_path):
 
 
 def test_stop_unknown_run_returns_false():
-    assert JobManager().stop("ghost") is False
+    ok, reason = JobManager().stop("ghost")
+    assert ok is False and reason
 
 
 # ----------------------------------------------------------------------
@@ -181,3 +183,26 @@ def test_finish_job_tolerates_deleted_run_and_no_project(tmp_path):
     project = Project.create(tmp_path / "proj", "T")
     finish_job("999-ghost", 0, _Ref(project))  # unknown run — silent
     finish_job("001-x", 0, _Ref(None))  # no project — silent
+
+
+def test_stop_reports_failure_when_kill_is_ineffective(tmp_path,
+                                                        monkeypatch):
+    """A taskkill that silently fails must surface as (False, reason)
+    with the PID — not leave the monitor stuck and the UI hanging on
+    'Stopping…' forever."""
+    manager = JobManager()
+    manager.start("005-x", tmp_path,
+                  _python_command("import time; time.sleep(60)"))
+    monkeypatch.setattr(
+        "vaspen.core.runner.subprocess.run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            args=a, returncode=1, stdout="", stderr="拒绝访问"))
+    ok, reason = manager.stop("005-x")
+    assert ok is False
+    assert "005" in reason or "PID" in reason or "manually" in reason
+    # real cleanup for the still-running stand-in
+    monkeypatch.undo()
+    manager.stop("005-x")
+    deadline = time.time() + 10
+    while manager.is_running("005-x") and time.time() < deadline:
+        time.sleep(0.05)

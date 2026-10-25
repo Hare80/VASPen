@@ -1107,13 +1107,26 @@ class MainWindow(QMainWindow):
             self._jobs_chip.hide()
 
     def _on_stop_job(self, run_id: str) -> None:
-        if self._job_manager.stop(run_id):
+        stopped, reason = self._job_manager.stop(run_id)
+        if stopped:
             self._set_status(self.tr("Stopping run {}…").format(run_id))
+        else:
+            QMessageBox.warning(
+                self, self.tr("Stop Job"),
+                self.tr("Could not stop run {}: {}").format(
+                    run_id, reason))
         self._refresh_jobs_chip()
 
     def _on_stop_all_jobs(self) -> None:
+        failed = []
         for job in self._job_manager.jobs():
-            self._job_manager.stop(job["run_id"])
+            stopped, _reason = self._job_manager.stop(job["run_id"])
+            if not stopped:
+                failed.append(job["run_id"])
+        if failed:
+            QMessageBox.warning(
+                self, self.tr("Stop All"),
+                self.tr("Could not stop: {}").format(", ".join(failed)))
         self._refresh_jobs_chip()
 
     def _on_run_local(self, run_id: str) -> None:
@@ -2102,8 +2115,13 @@ class MainWindow(QMainWindow):
         if jobs:
             choice = self._ask_close_with_jobs(len(jobs))
             if choice == "stop":
-                for job in jobs:
-                    self._job_manager.stop(job["run_id"])
+                failed = [job["run_id"] for job in jobs
+                          if not self._job_manager.stop(job["run_id"])[0]]
+                if failed:
+                    QMessageBox.warning(
+                        self, self.tr("Local Jobs Running"),
+                        self.tr("Could not stop: {} — they keep "
+                                "running.").format(", ".join(failed)))
                 deadline = time.time() + 10  # let monitors drain
                 while (self._job_manager.jobs()
                        and time.time() < deadline):

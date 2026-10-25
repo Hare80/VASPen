@@ -2021,7 +2021,7 @@ def test_jobs_chip_and_stop_all(window, monkeypatch):
             return self._jobs
         def stop(self, run_id):
             self.stopped.append(run_id)
-            return True
+            return True, None  # (ok, reason) — runner stop contract
         def is_running(self, run_id):
             return any(j["run_id"] == run_id for j in self._jobs)
 
@@ -2050,7 +2050,7 @@ def test_close_warns_about_live_jobs(window, monkeypatch):
             return [{"run_id": "001-x"}]
         def stop(self, run_id):
             self.stopped.append(run_id)
-            return True
+            return True, None
 
     fake = _FakeManager()
     monkeypatch.setattr(window, "_job_manager", fake)

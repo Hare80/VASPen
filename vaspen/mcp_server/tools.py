@@ -1620,7 +1620,7 @@ def list_jobs() -> dict:
 def stop_job(run_id: str) -> dict:
     """Terminate a running local job's process TREE (mpiexec ranks
     included). The monitor then marks the run failed (non-zero exit)."""
-    if not JOB_MANAGER.stop(run_id):
-        raise ValueError(
-            f"No running local job for {run_id} (see list_jobs).")
+    stopped, reason = JOB_MANAGER.stop(run_id)
+    if not stopped:
+        raise RuntimeError(f"Could not stop run {run_id}: {reason}")
     return {"ok": True, "stopped": run_id}

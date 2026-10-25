@@ -272,6 +272,14 @@ def test_menu_swaps_run_for_stop(window, project, monkeypatch):
     signal); otherwise Run Locally."""
     window._adopt_project(project)
     panel = window._project_panel
+    # the signals below are ALSO wired to the window's real handlers —
+    # patch every box those paths can raise before ANY emit
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.warning",
+        staticmethod(lambda *a, **k: 1))  # stop-path no-live-job box
+    monkeypatch.setattr(
+        "vaspen.ui.main_window.QMessageBox.information",
+        staticmethod(lambda *a, **k: 1))  # unconfigured-vasp guard
     live = {"001-scf": True}
     panel.set_job_running_predicate(lambda rid: live.get(rid, False))
     stopped = []
@@ -282,11 +290,12 @@ def test_menu_swaps_run_for_stop(window, project, monkeypatch):
     live["001-scf"] = False
     started = []
     panel.run_local_requested.connect(started.append)
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.information",
-        staticmethod(lambda *a, **k: 1))  # unconfigured-vasp guard
     panel.run_local_requested.emit("001-scf")
     assert started == ["001-scf"]
+    # the live branch's stop signal reaches the real handler too (the
+    # patched warning box above absorbs its no-live-job message)
+    live["001-scf"] = True
+    panel.stop_job_requested.emit("001-scf")
 
 
 def test_refresh_preserves_expansion_and_selection(window, project):

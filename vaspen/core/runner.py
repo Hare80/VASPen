@@ -103,6 +103,7 @@ class Job:
     pid: int
     nproc: int
     started: float = field(default_factory=time.time)
+    popen: object = None  # subprocess.Popen (excluded from describe)
 
     def describe(self) -> dict:
         return {
@@ -167,7 +168,7 @@ class JobManager:
             raise
         job = Job(run_id=run_id, run_dir=str(run_dir),
                   command=[str(p) for p in command],
-                  pid=popen.pid, nproc=nproc)
+                  pid=popen.pid, nproc=nproc, popen=popen)
         with self._lock:
             self._jobs[run_id] = job
 
@@ -198,25 +199,63 @@ class JobManager:
                          name=f"vaspen-job-{run_id}").start()
         return job.describe()
 
-    def stop(self, run_id: str) -> bool:
-        """Terminate a live job's process TREE (mpiexec spawns ranks —
-        killing only the launcher would orphan them)."""
+    def stop(self, run_id: str) -> tuple[bool, str | None]:
+        """Terminate a live job's process TREE and VERIFY it died.
+
+        MS-MPI trees are deep (mpiexec → smpd → ranks) and a single
+        taskkill /T can fail partially and SILENTLY — an unverified
+        stop once left the launcher alive with the monitor stuck on
+        wait() and the UI saying "Stopping…" forever. Now: kill, poll
+        the Popen for up to 3 s, escalate once, poll again; returns
+        (True, None) when the process is gone or (False, reason) —
+        the caller surfaces the PID for a manual kill."""
         with self._lock:
             job = self._jobs.get(run_id)
         if job is None:
-            return False
+            return False, f"no live job for {run_id!r}"
         if sys.platform == "win32":
-            # /T walks the spawned tree; the monitor thread observes the
-            # exit and the shared callback reports the job as failed
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(job.pid)],
-                capture_output=True)
-        else:
-            try:
-                os.kill(job.pid, 15)
-            except OSError:
-                pass
-        return True
+            for args in (["taskkill", "/F", "/T", "/PID", str(job.pid)],
+                         ["taskkill", "/F", "/PID", str(job.pid)]):
+                proc = subprocess.run(args, capture_output=True,
+                                      text=True)
+                if self._drained(job, 3.0):
+                    return True, None
+                logger.warning(
+                    "stop(%s): %s rc=%s out=%r err=%r — escalating",
+                    run_id, args[1], proc.returncode,
+                    (proc.stdout or "")[:200], (proc.stderr or "")[:200])
+            alive = self._alive(job)
+            if alive is False:
+                return True, None  # died between checks
+            return False, (
+                f"taskkill did not end PID {job.pid} "
+                f"(rc={proc.returncode}: {(proc.stderr or proc.stdout or '').strip()[:120]}) "
+                "— kill it manually (Task Manager)")
+        try:
+            os.kill(job.pid, 15)
+        except OSError:
+            pass
+        if self._drained(job, 5.0):
+            return True, None
+        return False, f"PID {job.pid} survived SIGTERM — kill it manually"
+
+    def _alive(self, job: "Job") -> bool | None:
+        """True/False from Popen.poll(); None when the answer is
+        unavailable (Popen handle lost)."""
+        popen = getattr(job, "popen", None)
+        if popen is None:
+            return None
+        return popen.poll() is None
+
+    def _drained(self, job: "Job", seconds: float) -> bool:
+        """True once the process handle reports exit within the
+        budget (coarse 0.1 s poll)."""
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if self._alive(job) is False:
+                return True
+            time.sleep(0.1)
+        return self._alive(job) is False
 
     # -- hook (GUI override point) ---------------------------------------
 
