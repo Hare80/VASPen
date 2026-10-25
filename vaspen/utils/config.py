@@ -93,6 +93,38 @@ class AppConfig:
         self.set("potcar_library_path", value)
 
     @property
+    def vasp_home(self) -> str:
+        """Local VASP installation root (contains bin/) — never
+        hardcoded; the user sets it in Preferences (Local Execution)."""
+        return self.get("vasp_home", "")
+
+    @vasp_home.setter
+    def vasp_home(self, value: str) -> None:
+        self.set("vasp_home", value)
+
+    @property
+    def vasp_executable(self) -> str:
+        value = self.get("vasp_executable", "vasp_std")
+        return value if value in ("vasp_std", "vasp_gam",
+                                  "vasp_ncl") else "vasp_std"
+
+    @vasp_executable.setter
+    def vasp_executable(self, value: str) -> None:
+        self.set("vasp_executable", value)
+
+    @property
+    def vasp_nproc(self) -> int:
+        """MPI ranks for local runs."""
+        try:
+            return min(256, max(1, int(self.get("vasp_nproc", 4))))
+        except (TypeError, ValueError):
+            return 4
+
+    @vasp_nproc.setter
+    def vasp_nproc(self, value: int) -> None:
+        self.set("vasp_nproc", min(256, max(1, int(value))))
+
+    @property
     def wrap_padding(self) -> float:
         """Remembered vacuum padding for the periodic-wrap dialog (Angstrom).
 
