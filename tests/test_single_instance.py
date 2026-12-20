@@ -5,7 +5,8 @@ QLocalServer named pipe and exits — no second process or window.
 """
 
 import json
-import threading
+import subprocess
+import sys
 import time
 
 import pytest
@@ -15,7 +16,8 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox
 
 from vaspen.ui.main_window import MainWindow
-from vaspen.ui.single_instance import SingleInstanceServer, forward_to_running
+from vaspen.ui import single_instance
+from vaspen.ui.single_instance import SingleInstanceServer
 
 
 @pytest.fixture(autouse=True)
@@ -37,21 +39,32 @@ def window(qtbot):
 
 
 def _forward(filepath):
-    """forward_to_running from a worker thread — the same-process
-    server can only read while the main thread pumps events."""
-    result = {}
-
-    def run():
-        result["r"] = forward_to_running(filepath)
-
-    worker = threading.Thread(target=run, daemon=True)
-    worker.start()
-    deadline = time.monotonic() + 6
-    while worker.is_alive():
+    """Use a true second process. Blocking Qt pipe calls in a Python
+    worker can starve the same interpreter's GUI callbacks on Windows."""
+    code = (
+        "import json, sys\n"
+        "from PySide6.QtCore import QCoreApplication\n"
+        "from vaspen.ui.single_instance import forward_to_running\n"
+        "app = QCoreApplication([])\n"
+        "sys.exit(0 if forward_to_running(json.loads(sys.argv[2]), sys.argv[1]) else 2)"
+    )
+    assert single_instance.SERVER_NAME.startswith("VASPen-test-")
+    client = subprocess.Popen(
+        [sys.executable, "-c", code, single_instance.SERVER_NAME, json.dumps(filepath)],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        deadline = time.monotonic() + 12
+        while client.poll() is None:
+            QCoreApplication.processEvents()
+            time.sleep(.005)
+            assert time.monotonic() < deadline, "Second launch did not return"
         QCoreApplication.processEvents()
-        worker.join(.005)
-        assert time.monotonic() < deadline
-    return result["r"]
+        assert client.returncode in (0, 2)
+        return client.returncode == 0
+    finally:
+        if client.poll() is None:
+            client.kill()
+            client.wait(timeout=5)
 
 
 def test_forward_without_running_instance_returns_false(tmp_path):
