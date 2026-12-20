@@ -46,10 +46,13 @@ def _rotation_string(view: str, atoms: Atoms) -> str:
         raise ValueError(
             f"Cell vector {view} is degenerate — cannot render it.")
     v = v / norm
+    # A cell axis parallel to x has a known exact view. Converting that
+    # rotation back to xyz Euler angles would hit the ±90° singularity.
+    if abs(v[1]) < 1e-12 and abs(v[2]) < 1e-12:
+        return "0x,-90y" if v[0] > 0 else "0x,90y"
     from scipy.spatial.transform import Rotation as _Rotation
 
-    # align_vectors maps the SECOND vector onto the first: z → v; we
-    # need the inverse (v → z), which mirrors the rotation.
+    # align_vectors maps its second vector (v) onto the first (+z).
     rot = _Rotation.align_vectors([[0.0, 0.0, 1.0]], [v])[0]
     rx, ry, rz = rot.as_euler("xyz", degrees=True)
     return f"{rx:.3f}x,{ry:.3f}y,{rz:.3f}z"

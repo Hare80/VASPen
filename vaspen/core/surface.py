@@ -52,7 +52,10 @@ def _d_hkl(atoms: Atoms, miller: tuple[int, int, int]) -> float:
     normal = np.array(miller, dtype=float)
     if not np.any(normal):
         raise ValueError("Miller indices must not all be zero.")
-    return 1.0 / np.linalg.norm(np.linalg.solve(atoms.get_cell().T, normal))
+    # ASE stores real-space basis vectors as rows. The Cartesian plane
+    # normal g obeys a·g=h, b·g=k, c·g=l even after a rigid rotation.
+    reciprocal = np.linalg.solve(atoms.cell.array, normal)
+    return 1.0 / np.linalg.norm(reciprocal)
 
 
 def _reduce_in_plane(a: np.ndarray, b: np.ndarray,
@@ -622,10 +625,7 @@ class SurfaceCutter:
         """
         atoms = self._model.atoms.copy()
 
-        # Calculate interlayer spacing
-        h, k, l = miller
-        normal = np.array([h, k, l], dtype=float)
-        d_spacing = 1.0 / np.linalg.norm(np.linalg.solve(atoms.get_cell().T, normal))
+        d_spacing = _d_hkl(atoms, miller)
 
         # Estimate number of layers
         layers = max(1, int(thickness / d_spacing))

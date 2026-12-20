@@ -20,6 +20,7 @@ from ase.build import bulk
 from vaspen.core.surface import (
     SlabInfo,
     SurfaceCutter,
+    _d_hkl,
     _subscript_formula,
     _surface_compositions,
     rebox_slab,
@@ -218,14 +219,32 @@ def test_supercell_in_plane():
 # Code-review regression tests (2026-08-14)
 # ----------------------------------------------------------------------
 
+@pytest.mark.parametrize("miller", [(1, 0, 0), (0, 0, 1), (1, 1, 2), (2, -1, 0)])
+def test_hexagonal_plane_spacing_is_rotation_invariant(miller):
+    a, c = 3.2, 5.2
+    mg = bulk("Mg", "hcp", a=a, c=c)
+    h, k, l = miller
+    expected = (4 * (h*h + h*k + k*k) / (3 * a*a) + l*l / (c*c)) ** -.5
+    assert _d_hkl(mg, miller) == pytest.approx(expected)
+    mg.rotate(37, (1, 2, 3), rotate_cell=True)
+    assert _d_hkl(mg, miller) == pytest.approx(expected)
+
+
+def test_thickness_uses_same_hexagonal_plane_spacing():
+    mg = bulk("Mg", "hcp", a=3.2, c=5.2)
+    # Three (100) repeats of sqrt(3) a / 2 fit in 8.6 Å.
+    slab = SurfaceCutter(StructureModel(mg)).cut_with_thickness((1, 0, 0), 8.6)
+    assert slab.n_atoms == 3 * len(mg)
+
+
 def test_zero_miller_raises_value_error(si_bulk):
     """(0,0,0) must raise the documented ValueError (not ZeroDivisionError)."""
     cutter = SurfaceCutter(StructureModel(si_bulk.copy()))
     # both paths must raise the documented ValueError (not
     # ZeroDivisionError / OverflowError from 1/norm(0))
-    with pytest.raises(ValueError):
+    with np.errstate(divide="raise"), pytest.raises(ValueError, match="Miller"):
         cutter.slabs((0, 0, 0), 4, 15.0)
-    with pytest.raises(ValueError):
+    with np.errstate(divide="raise"), pytest.raises(ValueError, match="Miller"):
         cutter.cut_with_thickness((0, 0, 0), 10.0, 15.0)
 
 

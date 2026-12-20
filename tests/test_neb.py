@@ -358,7 +358,7 @@ def test_interpolate_frozen_contradiction_raises(ethane_pair):
     fin.positions[0] += [1.0, 0.0, 0.0]  # frozen atom moved
     with pytest.raises(ValueError, match="Frozen atoms"):
         interpolate_neb(ini, fin, 3, frozen_mask=mask)
-    with pytest.raises(ValueError, match="1 \(1-based\)"):
+    with pytest.raises(ValueError, match=r"1 \(1-based\)"):
         interpolate_idpp(ini, fin, 3, frozen_mask=mask)
 
 
