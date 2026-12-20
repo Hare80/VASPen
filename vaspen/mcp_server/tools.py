@@ -45,12 +45,11 @@ from vaspen.core.runner import (
     STDOUT_NAME as _STDOUT_NAME,
     JobManager,
     build_command,
-    finish_job,
+    launch_run,
+    missing_inputs,
 )
 from vaspen.core.structure import StructureModel
 from vaspen.core.potcar_info import parse_potcar_sections
-from vaspen.core.surface import SurfaceCutter
-from vaspen.core.surface import rebox_slab as _rebox_slab
 from vaspen.core.vasp_input import (
     INCAR_PRESETS,
     INCAR_SUGGESTIONS,
@@ -599,6 +598,8 @@ def list_slab_terminations(h: int, k: int, l: int, layers: int = 4,
     """
     with SESSION.lock:
         model = SESSION.require_model()
+        from vaspen.core.surface import SurfaceCutter
+
         infos = SurfaceCutter(model).slabs((int(h), int(k), int(l)),
                                            int(layers), float(vacuum))
         out = [{
@@ -631,6 +632,8 @@ def cut_surface(h: int, k: int, l: int, layers: int = 4,
     with SESSION.lock:
         model = SESSION.require_model()
         _check_disorder(model, allow_disorder_loss, "Surface cutting")
+        from vaspen.core.surface import SurfaceCutter
+
         slab = SurfaceCutter(model).cut_termination(
             (int(h), int(k), int(l)), int(layers), float(vacuum),
             int(termination))
@@ -656,6 +659,8 @@ def rebox_slab(vacuum: float, allow_disorder_loss: bool = False) -> dict:
     with SESSION.lock:
         model = SESSION.require_model()
         _check_disorder(model, allow_disorder_loss, "Re-boxing")
+        from vaspen.core.surface import rebox_slab as _rebox_slab
+
         result = _rebox_slab(model.atoms, float(vacuum))
         SESSION.replace_atoms(result, fixed_flags=model.fixed_flags,
                               magmoms=model.magmoms)
@@ -1320,7 +1325,7 @@ def set_run_status(run_id: str, status: str) -> dict:
     """
     with SESSION.lock:
         project = _require_project()
-        if JOB_MANAGER.is_running(run_id):
+        if JOB_MANAGER.is_running(run_id, run_dir=project.run_dir(run_id)):
             raise RuntimeError(
                 f"Run {run_id} has a running local job — stop_job it "
                 "before changing its status.")
@@ -1333,7 +1338,8 @@ def delete_run(run_id: str, force: bool = False) -> dict:
     """Delete a run from the open project — removes the manifest entry
     AND the whole runs/<id>/ directory (inputs, NEB frames and
     calculation outputs alike; NOT undoable). A run marked
-    submitted/running is refused unless force=true.
+    submitted/running is refused unless force=true. A live local
+    calculation must be stopped first, even with force=true.
 
     Args:
         run_id: Run id from the project (see get_project).
@@ -1341,6 +1347,9 @@ def delete_run(run_id: str, force: bool = False) -> dict:
     """
     with SESSION.lock:
         project = _require_project()
+        if JOB_MANAGER.is_running(run_id, run_dir=project.run_dir(run_id)):
+            raise RuntimeError(
+                f"Run {run_id} is running — stop_job it before deletion.")
         project.remove_run(run_id, force=force)
         return {"ok": True, "deleted": run_id}
 
@@ -1426,6 +1435,10 @@ def update_run(run_id: str, preset: str | None = None,
     with SESSION.lock:
         project = _require_project()
         entry = project.run_entry(run_id)
+        if (entry.get("status") == "running"
+                or JOB_MANAGER.is_running(run_id, run_dir=project.run_dir(run_id))):
+            raise RuntimeError(
+                f"Run {run_id} is running — stop it before updating inputs.")
         params = project.run_parameters(run_id)
         run_type = entry.get("type", "")
         # preserve the run's POTCAR variants (parse the existing file,
@@ -1553,9 +1566,9 @@ def submit_run(run_id: str, executable: str | None = None,
     (Local Execution). The job is tracked by THIS process — keep the
     session (GUI window or this MCP server) alive to receive the
     status write-back; if the launcher exits, the calculation keeps
-    running but its label stays "running" until set by hand. For NEB
-    runs make sure the MPI rank count is a multiple of IMAGES+1 — VASP
-    itself enforces the layout, this tool does not.
+    running but its label stays "running" until set by hand. Running
+    again replaces vasp.out and can overwrite existing calculation
+    outputs. Confirm with the user first when outputs exist.
 
     Args:
         run_id: Run id from the project.
@@ -1571,36 +1584,14 @@ def submit_run(run_id: str, executable: str | None = None,
             raise ValueError(
                 "No VASP installation configured — set it in the "
                 "VASPen Preferences (Local Execution).")
-        missing = [name for name in ("INCAR", "KPOINTS", "POTCAR")
-                   if not (run_dir / name).exists()]
-        has_structure = ((run_dir / "POSCAR").exists()
-                         or (run_dir / "00" / "POSCAR").exists())
-        if missing or not has_structure:
-            detail = ", ".join(
-                missing + ([] if has_structure
-                           else ["POSCAR (or 00/POSCAR for NEB)"]))
+        missing = missing_inputs(run_dir)
+        if missing:
             raise FileNotFoundError(
-                f"Run {run_id} is missing inputs: {detail}.")
+                f"Run {run_id} is missing inputs: {', '.join(missing)}.")
         executable = executable or config.vasp_executable
         nproc = int(nproc) if nproc is not None else config.vasp_nproc
         command = build_command(config.vasp_home, executable, nproc)
-        if JOB_MANAGER.is_running(run_id):
-            raise RuntimeError(
-                f"Run {run_id} already has a running local job "
-                "(see list_jobs).")
-
-        def _on_exit(rid: str, returncode: int) -> None:
-            finish_job(rid, returncode, PROJECT_REF)
-
-        project.set_run_status(run_id, "running",
-                                   source="executor")
-        try:
-            info = JOB_MANAGER.start(run_id, run_dir, command,
-                                     nproc=nproc, on_exit=_on_exit)
-        except Exception:
-            project.set_run_status(run_id, "inputs-ready",
-                                   source="executor")
-            raise
+        info = launch_run(project, run_id, JOB_MANAGER, command, nproc, PROJECT_REF)
         return {"ok": True,
                 "run": dict(project.run_entry(run_id)),
                 "job": info,

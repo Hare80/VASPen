@@ -27,7 +27,7 @@ formula slot — e.g. `MFI_zeolite.vasp`).
 ## NEB examples
 
 Each tree contains an `initial/POSCAR` and `final/POSCAR` pair (plus a
-README) for the NEB tab of Generate All Input Files:
+README) for **Calculate → New Calculation → NEB**.
 
 - `neb_ethane_rotation/` — methyl-group rotation (IDPP vs linear)
 - `neb_au111_vacancy_hop/` — surface vacancy hop on Au(111) with a

@@ -129,7 +129,9 @@ class MeasurementPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        self._label = QLabel(self.tr("Measurements"))
+        self._label = QLabel()
+        self._label.setProperty("role", "muted")
+        self._label.setWordWrap(True)
         layout.addWidget(self._label)
 
         self._list = QListWidget(self)
@@ -143,7 +145,7 @@ class MeasurementPanel(QWidget):
         layout.addLayout(button_row)
 
         self._manager.changed.connect(self.refresh)
-        self.refresh()
+        self._retranslate()
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -151,7 +153,7 @@ class MeasurementPanel(QWidget):
         super().changeEvent(event)
 
     def _retranslate(self) -> None:
-        self._label.setText(self.tr("Measurements"))
+        self._label.setText(self.tr("Select a measurement tool, then click atoms in the 3D view."))
         self._clear_btn.setText(self.tr("Clear All"))
         self.refresh()
 
@@ -166,3 +168,7 @@ class MeasurementPanel(QWidget):
         for kind, _idx, text in self._manager.payload():
             label = kind_labels.get(kind, kind)
             self._list.addItem(f"{label}: {text}")
+        has_values = self._list.count() > 0
+        self._list.setVisible(has_values)
+        self._label.setVisible(not has_values)
+        self._clear_btn.setVisible(has_values)

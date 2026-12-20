@@ -9,13 +9,13 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QLockFile, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPixmap
 
 from vaspen import __version__
 from vaspen.ui import single_instance
-from vaspen.ui.main_window import MainWindow
+from vaspen.ui.brand import BrandPanel
 from vaspen.utils.config import AppConfig
 from vaspen.utils.logger import logger, setup_logger
 from vaspen.utils.theme import apply_theme
@@ -56,12 +56,22 @@ def _load_app_icon(icons_dir: Path) -> QIcon:
     null icon.
     """
     icon = QIcon()
+    # addFile() defers decoding, so even a broken image can masquerade
+    # as an available size. Validate each pixmap before offering it to Qt.
     for size in (16, 24, 32, 48, 64, 128, 256):
         path = icons_dir / f"app_{size}.png"
         if path.exists():
-            icon.addFile(str(path), QSize(size, size))
-    if icon.isNull() and (icons_dir / "app.png").exists():
-        icon = QIcon(str(icons_dir / "app.png"))
+            pixmap = QPixmap(str(path))
+            if pixmap.width() == pixmap.height() == size:
+                icon.addPixmap(pixmap)
+            else:
+                logger.warning("Invalid icon size: %s", path.name)
+    if icon.isNull():
+        fallback = QPixmap(str(icons_dir / "app.png"))
+        if not fallback.isNull():
+            icon.addPixmap(fallback)
+    if icon.isNull() and (icons_dir / "app.ico").is_file():
+        icon = QIcon(str(icons_dir / "app.ico"))
     if icon.isNull():
         logger.warning(
             "No app icon found in %s — the window will use the "
@@ -75,11 +85,44 @@ def _set_windows_app_id() -> None:
         return
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            WINDOWS_APP_USER_MODEL_ID)
+        setter = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+        setter.argtypes = [ctypes.c_wchar_p]
+        setter.restype = ctypes.c_long
+        result = setter(WINDOWS_APP_USER_MODEL_ID)
+        if result:
+            logger.warning("AppUserModelID failed (HRESULT %s)", result)
     except Exception as exc:
         logger.warning(
             "SetCurrentProcessExplicitAppUserModelID failed: %s", exc)
+
+
+def _claim_instance(app, filepath):
+    """Publish the local listener before loading the scientific stack.
+
+    Windows allows several servers with the same pipe name. Protect the
+    brief probe/listen interval so rapid launches still use one window.
+    """
+    location = QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation)
+    lock = None
+    if location:
+        folder = Path(location)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            lock = QLockFile(str(folder / "startup.lock"))
+            if not lock.tryLock(1500):
+                logger.warning("Startup lock unavailable, probing existing window")
+        except OSError:
+            logger.warning("Startup lock directory unavailable")
+    try:
+        if single_instance.forward_to_running(filepath):
+            return None
+        single_instance.SingleInstanceServer.remove_stale_server()
+        server = single_instance.SingleInstanceServer(app)
+        server.listen()
+        return server
+    finally:
+        if lock and lock.isLocked():
+            lock.unlock()
 
 
 def main() -> int:
@@ -88,7 +131,8 @@ def main() -> int:
     Returns:
         0 on normal exit, non-zero on error.
     """
-    # --- Application ---
+    # Bind the process before Qt can create even a hidden helper window.
+    _set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName("VASPen")
     app.setApplicationVersion(__version__)
@@ -109,10 +153,13 @@ def main() -> int:
             log_file = None
     logger = setup_logger(log_file=log_file)
 
-    # --- Windows taskbar identity (dev mode otherwise shows python.exe) ---
-    # MUST run before the main window is created: Explorer reads the
-    # AppUserModelID when the process's first window is shown.
-    _set_windows_app_id()
+    cli_filepath = sys.argv[1] if len(sys.argv) > 1 else None
+    server = _claim_instance(app, cli_filepath)
+    if server is None:
+        return 0
+    pending = []
+    queue_open = pending.append
+    server.open_requested.connect(queue_open)
 
     # --- Icon (set before show; Qt propagates it to the HWND itself) ---
     icons_dir = _icons_dir()
@@ -123,32 +170,37 @@ def main() -> int:
     config = AppConfig()
     apply_theme(app, config.theme)
 
-    # --- Single instance (§7.14, VESTA-style): a second launch hands
-    # its CLI file to the running window and exits instead of spawning
-    # a second process/window ---
-    cli_filepath = sys.argv[1] if len(sys.argv) > 1 else None
-    if single_instance.forward_to_running(cli_filepath):
-        logger.info("VASPen already running — forwarded %r and exiting",
-                    cli_filepath)
-        return 0
-    # We are the first instance — clear a POSIX socket node a crashed
-    # run may have left behind (no-op on Windows).
-    single_instance.SingleInstanceServer.remove_stale_server()
-
-    # --- Main Window (loads translations itself; switchable live) ---
     lang = config.language
-    window = MainWindow()
-    window.setWindowIcon(icon)
-    window.show()
+    translator = QTranslator(app)
+    if translator.load(str(icons_dir.parent / "i18n" / f"vaspen_{lang}.qm")):
+        app.installTranslator(translator)
+    splash = BrandPanel(startup=True)
+    splash.setWindowIcon(icon)
+    splash.show()
+    try:
+        splash.stage()
+        logger.info("VASPen startup screen shown")
+        from vaspen.ui.main_window import MainWindow
+
+        splash.stage(workspace=True)
+        server.open_requested.disconnect(queue_open)
+        window = MainWindow(instance_server=server, translator=translator)
+        window.setWindowIcon(icon)
+        window.show()
+    finally:
+        splash.close()
+        splash.deleteLater()
 
     # Open a file passed on the command line (e.g. double-click file association)
     if cli_filepath is not None:
         filepath = cli_filepath
         if Path(filepath).exists():
             window._open_file(filepath)
-            logger.info("Opened CLI file: %s", filepath)
+            logger.info("Processed command-line structure")
         else:
-            logger.warning("CLI file not found: %s", filepath)
+            logger.warning("Command-line file not found")
+    for path in pending:
+        window._on_second_instance_open(path)
 
     logger.info("VASPen started (lang=%s)", lang)
 

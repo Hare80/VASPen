@@ -1012,6 +1012,31 @@ def test_project_mode_scf_creates_run(qtbot, tmp_path, monkeypatch,
     assert info
 
 
+def test_generate_and_run_requests_review_only_after_save(
+        qtbot, tmp_path, monkeypatch, example_model):
+    from vaspen.core.project import Project
+
+    info = _record(monkeypatch, "information")
+    model = StructureModel()
+    model.load(_write_poscar(example_model.atoms, tmp_path / "cu.vasp"))
+    project = Project.create(tmp_path / "proj", "T")
+    dlg = GenerateAllDialog(model, project_provider=lambda: project)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg._dest_folder_radio.setChecked(True)
+    assert dlg._run_btn.isHidden()
+    dlg._dest_project_radio.setChecked(True)
+    assert dlg._run_btn.isVisible()
+    events = []
+    dlg.run_created.connect(lambda rid: events.append(("created", rid)))
+    dlg.run_local_requested.connect(lambda rid: events.append(
+        ("review", rid, (project.run_dir(rid) / "INCAR").is_file(), dlg.isHidden())))
+    dlg._run_name_edit.setText("scf")
+    dlg._run_btn.click()
+    assert events == [("created", "001-scf"), ("review", "001-scf", True, True)]
+    assert not info
+
+
 def test_project_mode_neb_registers_endpoints_and_frames(
         qtbot, tmp_path, monkeypatch, vacancy_hop_pair):
     import json
@@ -1066,6 +1091,9 @@ def test_project_mode_without_project_warns(qtbot, monkeypatch,
     dlg = GenerateAllDialog(example_model, default_task="scf",
                             project_provider=lambda: None)
     qtbot.addWidget(dlg)
+    assert dlg._dest_folder_radio.isChecked()
+    dlg._dest_project_radio.setChecked(True)
+    assert not dlg._generate_btn.isEnabled()
     dlg._on_generate()
     assert warnings
 

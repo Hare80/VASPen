@@ -53,7 +53,7 @@ def test_apply_light_sets_fusion_style_and_stylesheet(qapp):
         assert "QMainWindow" in qapp.styleSheet()
         from PySide6.QtGui import QPalette
         assert (qapp.palette().color(QPalette.ColorRole.Window).name()
-                == "#f0f0f0")
+                == "#f3f6fa")
         assert current_theme() == "light"
         assert not is_dark()
     finally:
@@ -161,3 +161,14 @@ def test_sync_background_leaves_custom_backgrounds_alone():
     rs = _render_settings(custom)
     assert sync_background_for_theme(rs, "dark") is rs
     assert sync_background_for_theme(rs, "light") is rs
+
+
+def test_dark_preset_keeps_frame_visible_without_losing_custom_colors():
+    rs = _render_settings(BACKGROUND_DARK)
+    rs.measurement_color = (0.9, 0.3, 0.1)
+    dark = sync_background_for_theme(rs, "dark")
+    assert min(dark.cell_color) > 0.5
+    assert dark.measurement_color == rs.measurement_color
+    assert sync_background_for_theme(dark, "light").cell_color == (0, 0, 0)
+    rs.background_gradient = True
+    assert sync_background_for_theme(rs, "dark") is rs

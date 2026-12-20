@@ -37,6 +37,7 @@ I18N = Path(__file__).parent.parent / "vaspen" / "resources" / "i18n"
 #: calls — its shared confirm helper uses QCoreApplication.translate
 #: with an explicit "MainWindow" context, which is checked too.
 CHECKED_MODULES = (
+    ("vaspen/ui/brand.py", "BrandPanel"),
     ("vaspen/ui/main_window.py", "MainWindow"),
     # bridge_server borrows the window's tr() (MainWindow context) for
     # its status strings — same convention as ui/tools.py.
@@ -57,6 +58,8 @@ CHECKED_MODULES = (
     ("vaspen/ui/generate_all_dialog.py", "GenerateAllDialog"),
     ("vaspen/ui/settings_dialog.py", "SettingsDialog"),
     ("vaspen/ui/project_panel.py", "ProjectPanel"),
+    ("vaspen/ui/job_panel.py", "JobPanel"),
+    ("vaspen/ui/local_run_dialog.py", "LocalRunDialog"),
     ("vaspen/ui/run_editor.py", "RunEditorDialog"),
     ("vaspen/ui/text_viewer.py", "TextViewerDialog"),
     ("vaspen/ui/structure_picker.py", "StructurePickerDialog"),

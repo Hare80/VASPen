@@ -66,6 +66,7 @@ class MenuButton(QToolButton):
         for action in self._actions:
             self._group.removeAction(action)
             self._menu.removeAction(action)
+            action.deleteLater()
         self._actions.clear()
         self._index = -1
         self.setText("")

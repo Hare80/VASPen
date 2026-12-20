@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import numpy as np
 from ase import Atoms
-from ase.build import cut, make_supercell, sort as ase_sort
-from ase.build import molecule as ase_molecule
 from ase.data import atomic_numbers as _atomic_numbers
 from ase.data import chemical_symbols as _chemical_symbols
 
@@ -77,6 +75,8 @@ class StructureBuilder:
             model: Target structure model.
             scaling: (n_a, n_b, n_c) repeat factors.
         """
+        from ase.build import make_supercell
+
         P = np.diag(scaling)
         new_atoms = make_supercell(model.atoms, P)
         # Diagonal-P supercells are block-ordered (new index = block*N + i),
@@ -123,6 +123,8 @@ class StructureBuilder:
         old and new indices is lost for bonds/IDs (replace_atoms rebuilds
         them) — not wired into the UI.
         """
+        from ase.build import sort as ase_sort
+
         new_atoms = ase_sort(model.atoms)
         # ASE sorts by chemical symbol (stable) — the permutation must
         # match it exactly so per-atom flags/moments follow their atoms.
@@ -165,6 +167,8 @@ class StructureBuilder:
         Returns:
             New StructureModel with the molecule, in a large vacuum box.
         """
+        from ase.build import molecule as ase_molecule
+
         try:
             mol = ase_molecule(symbol)
         except Exception:

@@ -134,7 +134,7 @@ class SettingsDialog(QDialog):
         exec_form.addRow(self.tr("Executable:"), self._vasp_exe_combo)
 
         self._vasp_nproc_spin = QSpinBox()
-        self._vasp_nproc_spin.setRange(1, 64)
+        self._vasp_nproc_spin.setRange(1, 256)
         self._vasp_nproc_spin.setValue(4)
         exec_form.addRow(self.tr("MPI Ranks:"), self._vasp_nproc_spin)
 

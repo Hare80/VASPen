@@ -1050,10 +1050,21 @@ def test_list_and_stop_jobs(tmp_path, monkeypatch):
     mcp_server.submit_run(run_id)
     jobs = mcp_server.list_jobs()["jobs"]
     assert [j["run_id"] for j in jobs] == [run_id]
-    # duplicate submission refused
-    with pytest.raises(ToolError, match="already"):
-        mcp_server.submit_run(run_id)
-    mcp_server.stop_job(run_id)
+    try:
+        with pytest.raises(ToolError, match="already"):
+            mcp_server.submit_run(run_id)
+        with pytest.raises(ToolError, match="running"):
+            mcp_server.update_run(run_id, preset="opt")
+        with pytest.raises(ToolError, match="running"):
+            mcp_server.delete_run(run_id, force=True)
+        assert (run_dir / "POTCAR").read_text("utf-8") == "dummy"
+        other = Project.create(tmp_path / "other", "Other")
+        assert other.add_run("scf", "scf", {}, "s", "x", "gui")["id"] == run_id
+        mcp_tools.PROJECT_REF.set(other)
+        assert mcp_server.set_run_status(run_id, "failed")["ok"]
+        assert mcp_server.delete_run(run_id)["ok"]
+    finally:
+        mcp_server.stop_job(run_id)
     deadline = _time.time() + 10
     while (project.run_entry(run_id)["status"] == "running"
            and _time.time() < deadline):
@@ -1077,7 +1088,7 @@ def test_set_run_status_manual_ownership(tmp_path):
     # live local job → refused regardless of the target status
     class _LiveManager:
         @staticmethod
-        def is_running(run_id):
+        def is_running(run_id, *, run_dir=None):
             return True
 
     monkey = pytest.MonkeyPatch()

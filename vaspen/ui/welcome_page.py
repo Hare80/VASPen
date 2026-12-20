@@ -21,22 +21,20 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-#: Maximum height of the recent-files list (10 entries fit with room
-#: to spare; the page stretches the rest as empty space).
-_LIST_MAX_HEIGHT = 260
-
-#: Maximum height of the recent-projects list (the projects section
-#: sits above the files one, so it stays more compact — 5 entries).
-_PROJECT_LIST_MAX_HEIGHT = 140
+from vaspen.ui.brand import BrandPanel
+from vaspen.ui.icons import bind_icon, icon
 
 
 class WelcomePage(QWidget):
@@ -50,127 +48,133 @@ class WelcomePage(QWidget):
     new_project_requested = Signal()
     browse_project_requested = Signal()  # project directory dialog
     open_project_requested = Signal(str)  # project root (recent list)
+    new_run_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._build_ui()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(48, 40, 48, 32)
-        layout.setSpacing(10)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        canvas = QHBoxLayout(body)
+        canvas.setContentsMargins(24, 20, 24, 20)
+        content = QWidget()
+        content.setMaximumWidth(900)
+        canvas.addWidget(content, 1)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        layout.addStretch(1)
 
-        title = QLabel(self.tr("VASPen"), self)
-        title_font = QFont(self.font())
-        title_font.setPointSize(title_font.pointSize() + 8)
-        title_font.setBold(True)
-        title.setFont(title_font)
-        title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(title)
+        self._title = BrandPanel(content)
+        self._title.setFixedHeight(148)
+        layout.addWidget(self._title)
 
-        tagline = QLabel(
-            self.tr("Visual structure modeling for VASP"), self)
-        tagline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(tagline)
+        quick = QHBoxLayout()
+        self._tagline = QLabel()
+        self._tagline.setWordWrap(True)
+        quick.addWidget(self._tagline, 1)
+        self._new_run = QPushButton()
+        self._new_run.setObjectName("runLocal")
+        bind_icon(self._new_run, "task", "inverse")
+        self._new_run.clicked.connect(self.new_run_requested)
+        quick.addWidget(self._new_run)
+        layout.addLayout(quick)
 
-        layout.addSpacing(18)
+        self._columns = QBoxLayout(QBoxLayout.LeftToRight)
+        self._columns.setSpacing(16)
+        layout.addLayout(self._columns)
 
-        recent_projects_label = QLabel(self.tr("Recent Projects"), self)
-        recent_projects_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(recent_projects_label)
-        self._recent_projects_label = recent_projects_label
+        def recent_section():
+            card = QFrame()
+            card.setObjectName("recentCard")
+            section = QVBoxLayout(card)
+            section.setContentsMargins(15, 14, 15, 14)
+            section.setSpacing(10)
+            caption = QLabel()
+            font = QFont(self.font())
+            font.setWeight(QFont.DemiBold)
+            font.setPointSizeF(max(10.0, font.pointSizeF() + 1.5))
+            caption.setFont(font)
+            section.addWidget(caption)
+            items = QListWidget()
+            items.setObjectName("recentList")
+            items.setUniformItemSizes(True)
+            items.setFrameShape(QFrame.NoFrame)
+            items.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            items.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+            items.setTextElideMode(Qt.ElideMiddle)
+            items.setFixedHeight(164)
+            section.addWidget(items)
+            empty = QLabel()
+            empty.setFixedHeight(164)
+            empty.setProperty("role", "muted")
+            empty.setWordWrap(True)
+            empty.setAlignment(Qt.AlignCenter)
+            section.addWidget(empty)
+            actions = QHBoxLayout()
+            actions.setSpacing(7)
+            section.addLayout(actions)
+            self._columns.addWidget(card, 1)
+            return caption, items, empty, actions
 
-        self._project_list = QListWidget(self)
-        self._project_list.setMaximumHeight(_PROJECT_LIST_MAX_HEIGHT)
-        self._project_list.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Same interaction as the files list: click selects only,
-        # double-click / Enter open (itemActivated).
+        (self._recent_projects_label, self._project_list,
+         self._no_projects_label, projects) = recent_section()
         self._project_list.itemActivated.connect(self._on_project_activated)
-        layout.addWidget(self._project_list)
+        self._new_project_btn = QPushButton()
+        bind_icon(self._new_project_btn, "new-project")
+        self._new_project_btn.clicked.connect(self.new_project_requested)
+        projects.addWidget(self._new_project_btn)
+        projects.addStretch()
+        self._browse_project_btn = QPushButton()
+        bind_icon(self._browse_project_btn, "open", "accent")
+        self._browse_project_btn.clicked.connect(self.browse_project_requested)
+        projects.addWidget(self._browse_project_btn)
 
-        self._no_projects_label = QLabel(
-            self.tr("(No recent projects)"), self)
-        self._no_projects_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(self._no_projects_label)
-        self._no_projects_label.hide()  # default: list visible
-
-        project_btn_row = QHBoxLayout()
-        project_btn_row.addStretch()
-        self._new_project_btn = QPushButton(self.tr("New Project..."), self)
-        self._new_project_btn.clicked.connect(
-            lambda checked=False: self.new_project_requested.emit())
-        project_btn_row.addWidget(self._new_project_btn)
-        self._browse_project_btn = QPushButton(
-            self.tr("Open Project..."), self)
-        self._browse_project_btn.setToolTip(
-            self.tr("Choose a project folder"))
-        self._browse_project_btn.clicked.connect(
-            lambda checked=False: self.browse_project_requested.emit())
-        project_btn_row.addWidget(self._browse_project_btn)
-        project_btn_row.addStretch()
-        layout.addLayout(project_btn_row)
-
-        layout.addSpacing(14)
-
-        recent_label = QLabel(self.tr("Recent Files"), self)
-        recent_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(recent_label)
-
-        self._recent_list = QListWidget(self)
-        self._recent_list.setMaximumHeight(_LIST_MAX_HEIGHT)
-        self._recent_list.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Click selects only; double-click / Enter open (itemActivated).
+        (self._recent_label, self._recent_list,
+         self._no_recent_label, files) = recent_section()
         self._recent_list.itemActivated.connect(self._on_item_activated)
-        self._recent_list.itemSelectionChanged.connect(
-            self._update_open_enabled)
-        layout.addWidget(self._recent_list)
+        self._recent_list.itemSelectionChanged.connect(self._update_open_enabled)
+        self._new_btn = QPushButton()
+        self._new_btn.clicked.connect(self.new_requested)
+        files.addWidget(self._new_btn)
+        files.addStretch()
+        self._browse_btn = QPushButton()
+        self._browse_btn.clicked.connect(self.browse_requested)
+        files.addWidget(self._browse_btn)
+        self._open_btn = QPushButton()
+        self._open_btn.clicked.connect(self.open_requested)
+        files.addWidget(self._open_btn)
 
-        dbl_hint = QLabel(self.tr("Double-click to open a file"), self)
-        dbl_hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(dbl_hint)
+        self._dbl_hint = QLabel()
+        self._hint = QLabel()
+        for hint in (self._dbl_hint, self._hint):
+            hint.setProperty("role", "muted")
+            hint.setAlignment(Qt.AlignCenter)
+        self._hint.setWordWrap(True)
+        hints = QVBoxLayout()
+        hints.setSpacing(4)
+        hints.addWidget(self._dbl_hint)
+        hints.addWidget(self._hint)
+        layout.addLayout(hints)
+        layout.addStretch(2)
+        self._retranslate()
+        self.set_recent_files([])
+        self.set_recent_projects([])
 
-        self._no_recent_label = QLabel(
-            self.tr("(No recent files)"), self)
-        self._no_recent_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(self._no_recent_label)
-        self._no_recent_label.hide()  # default: list visible
-
-        layout.addSpacing(14)
-
-        button_row = QHBoxLayout()
-        button_row.addStretch()
-        self._new_btn = QPushButton(self.tr("New Structure..."), self)
-        self._new_btn.clicked.connect(
-            lambda checked=False: self.new_requested.emit())
-        button_row.addWidget(self._new_btn)
-        self._open_btn = QPushButton(self.tr("Open"), self)
-        self._open_btn.setToolTip(self.tr("Open the selected file"))
-        self._open_btn.setEnabled(False)  # enabled with a selection
-        self._open_btn.clicked.connect(
-            lambda checked=False: self.open_requested.emit())
-        button_row.addWidget(self._open_btn)
-        self._browse_btn = QPushButton(self.tr("Browse..."), self)
-        self._browse_btn.clicked.connect(
-            lambda checked=False: self.browse_requested.emit())
-        button_row.addWidget(self._browse_btn)
-        button_row.addStretch()
-        layout.addLayout(button_row)
-
-        layout.addStretch()
-
-        hint = QLabel(self.tr(
-            "Drag and drop a structure file anywhere in this window."),
-            self)
-        hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(hint)
-
-        self._title = title
-        self._tagline = tagline
-        self._recent_label = recent_label
-        self._dbl_hint = dbl_hint
-        self._hint = hint
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # A vertical start page stays usable next to a wide project dock.
+        self._columns.setDirection(
+            QBoxLayout.TopToBottom if event.size().width() < 780
+            else QBoxLayout.LeftToRight)
 
     # ------------------------------------------------------------------
     # Recent files
@@ -185,7 +189,7 @@ class WelcomePage(QWidget):
         selected = self.selected_file()
         self._recent_list.clear()
         for fp in files:
-            item = QListWidgetItem(Path(fp).name)
+            item = QListWidgetItem(icon("cell", "muted"), Path(fp).name)
             item.setToolTip(fp)
             item.setData(Qt.ItemDataRole.UserRole, fp)
             self._recent_list.addItem(item)
@@ -193,6 +197,7 @@ class WelcomePage(QWidget):
                 self._recent_list.setCurrentItem(item)
         has_files = bool(files)
         self._recent_list.setVisible(has_files)
+        self._dbl_hint.setVisible(has_files)
         self._no_recent_label.setVisible(not has_files)
         self._update_open_enabled()
 
@@ -227,7 +232,7 @@ class WelcomePage(QWidget):
                     if current is not None else None)
         self._project_list.clear()
         for fp in projects:
-            item = QListWidgetItem(Path(fp).name)
+            item = QListWidgetItem(icon("project", "accent"), Path(fp).name)
             item.setToolTip(fp)
             item.setData(Qt.ItemDataRole.UserRole, fp)
             self._project_list.addItem(item)
@@ -252,8 +257,9 @@ class WelcomePage(QWidget):
         super().changeEvent(event)
 
     def _retranslate(self) -> None:
-        self._title.setText(self.tr("VASPen"))
-        self._tagline.setText(self.tr("Visual structure modeling for VASP"))
+        self._tagline.setText(self.tr(
+            "Choose a structure to export input files or start a local calculation."))
+        self._new_run.setText(self.tr("New Calculation…"))
         self._recent_projects_label.setText(self.tr("Recent Projects"))
         self._no_projects_label.setText(self.tr("(No recent projects)"))
         self._new_project_btn.setText(self.tr("New Project..."))

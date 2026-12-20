@@ -16,7 +16,7 @@ the rotation evenly and keeps every interatomic distance physical
 ## How to test in VASPen
 
 1. Open `initial/POSCAR`.
-2. Calculate → Generate All Input Files… → task **NEB**.
+2. Choose **Calculate → New Calculation…** and set the calculation type to **NEB**.
 3. POSCAR tab → **Browse…** next to "Final structure" → `final/POSCAR`.
 4. Keep **Algorithm: Linear** and click **Interpolate** — click the
    middle frames (e.g. 03) in the list to preview them: the CH3

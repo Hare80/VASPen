@@ -116,14 +116,6 @@
       <translation>Generate &amp;POTCAR...</translation>
     </message>
     <message>
-      <source>Generate &amp;All Input Files...</source>
-      <translation>Generate &amp;All Input Files...</translation>
-    </message>
-    <message>
-      <source>Generate INCAR, KPOINTS, POSCAR, POTCAR at once</source>
-      <translation>Generate INCAR, KPOINTS, POSCAR, POTCAR at once</translation>
-    </message>
-    <message>
       <source>&amp;Tools</source>
       <translation>&amp;Tools</translation>
     </message>
@@ -392,10 +384,6 @@ Initialize a new project here?</translation>
     <message>
       <source>About VASPen</source>
       <translation>About VASPen</translation>
-    </message>
-    <message>
-      <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
-      <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</translation>
     </message>
     <message>
       <source>(No recent files)</source>
@@ -746,26 +734,6 @@ Initialize a new project here?</translation>
       <translation>Run Locally</translation>
     </message>
     <message>
-      <source>No VASP installation configured — set it in Edit → Preferences (Local Execution).</source>
-      <translation>No VASP installation configured — set it in Edit → Preferences (Local Execution).</translation>
-    </message>
-    <message>
-      <source>This run directory already contains calculation outputs — running again adds new output files. Continue?</source>
-      <translation>This run directory already contains calculation outputs — running again adds new output files. Continue?</translation>
-    </message>
-    <message>
-      <source>This run already has a running local job.</source>
-      <translation>This run already has a running local job.</translation>
-    </message>
-    <message>
-      <source>Run {} launched locally ({} × {}, PID {})…</source>
-      <translation>Run {} launched locally ({} × {}, PID {})…</translation>
-    </message>
-    <message>
-      <source>Run {}: {} (local VASP exited)</source>
-      <translation>Run {}: {} (local VASP exited)</translation>
-    </message>
-    <message>
       <source>Set Status</source>
       <translation>Set Status</translation>
     </message>
@@ -776,14 +744,6 @@ Initialize a new project here?</translation>
     <message>
       <source>Stop All</source>
       <translation>Stop All</translation>
-    </message>
-    <message>
-      <source>{} job(s) running</source>
-      <translation>{} job(s) running</translation>
-    </message>
-    <message>
-      <source>Stopping run {}…</source>
-      <translation>Stopping run {}…</translation>
     </message>
     <message>
       <source>Local Jobs Running</source>
@@ -808,14 +768,6 @@ Initialize a new project here?</translation>
     <message>
       <source>Stop Job</source>
       <translation>Stop Job</translation>
-    </message>
-    <message>
-      <source>Could not stop: {}</source>
-      <translation>Could not stop: {}</translation>
-    </message>
-    <message>
-      <source>Could not stop: {} — they keep running.</source>
-      <translation>Could not stop: {} — they keep running.</translation>
     </message>
     <message>
       <source>Could not stop run {}: {}</source>
@@ -884,6 +836,82 @@ Continue?</translation>
     <message>
       <source>Wrap in Periodic Cell</source>
       <translation>Wrap in Periodic Cell</translation>
+    </message>
+    <message>
+      <source>A local job with this run ID is already running.</source>
+      <translation>A local job with this run ID is already running.</translation>
+    </message>
+    <message>
+      <source>Could not save the status of {}: {}</source>
+      <translation>Could not save the status of {}: {}</translation>
+    </message>
+    <message>
+      <source>Local Calculations</source>
+      <translation>Local Calculations</translation>
+    </message>
+    <message>
+      <source>Run Locally…</source>
+      <translation>Run Locally…</translation>
+    </message>
+    <message>
+      <source>Started {} locally · PID {}</source>
+      <translation>Started {} locally · PID {}</translation>
+    </message>
+    <message>
+      <source>Stop all {} local calculations across all projects?</source>
+      <translation>Stop all {} local calculations across all projects?</translation>
+    </message>
+    <message>
+      <source>Stop {}? This ends the local calculation and keeps the files written so far.</source>
+      <translation>Stop {}? This ends the local calculation and keeps the files written so far.</translation>
+    </message>
+    <message>
+      <source>Stopped {}</source>
+      <translation>Stopped {}</translation>
+    </message>
+    <message>
+      <source>This run is marked running in another session. Check that VASP has exited, then right-click the run and use Set Status before submitting again.</source>
+      <translation>This run is marked running in another session. Check that VASP has exited, then right-click the run and use Set Status before submitting again.</translation>
+    </message>
+    <message>
+      <source>{} exited with code {}</source>
+      <translation>{} exited with code {}</translation>
+    </message>
+    <message>
+      <source>1 running · {}</source>
+      <translation>1 running · {}</translation>
+    </message>
+    <message>
+      <source>{} running</source>
+      <translation>{} running</translation>
+    </message>
+    <message>
+      <source>&amp;New Calculation…</source>
+      <translation>&amp;New Calculation…</translation>
+    </message>
+    <message>
+      <source>Create a project run or export VASP input files</source>
+      <translation>Create a project run or export VASP input files</translation>
+    </message>
+    <message>
+      <source>&amp;User Guide</source>
+      <translation>&amp;User Guide</translation>
+    </message>
+    <message>
+      <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;Developer: Hare80&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
+      <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;Developer: Hare80&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</translation>
+    </message>
+    <message>
+      <source>Open the user guide in the docs folder.</source>
+      <translation>Open the user guide in the docs folder.</translation>
+    </message>
+    <message>
+      <source>Inputs in use</source>
+      <translation>Inputs in use</translation>
+    </message>
+    <message>
+      <source>Run {} is active. Choose another folder.</source>
+      <translation>Run {} is active. Choose another folder.</translation>
     </message>
   </context>
   <context>
@@ -1293,17 +1321,13 @@ Files used:
       <source>pseudo-H</source>
       <translation>pseudo-H</translation>
     </message>
+    <message>
+      <source>Missing POTCAR for {}. Check the selected dataset {}.</source>
+      <translation>Missing POTCAR for {}. Check the selected dataset {}.</translation>
+    </message>
   </context>
   <context>
     <name>GenerateAllDialog</name>
-    <message>
-      <source>Generate All Input Files</source>
-      <translation>Generate All Input Files</translation>
-    </message>
-    <message>
-      <source>Calculation Type:</source>
-      <translation>Calculation Type:</translation>
-    </message>
     <message>
       <source>SCF (Static)</source>
       <translation>SCF (Static)</translation>
@@ -1331,34 +1355,6 @@ Files used:
     <message>
       <source>Custom</source>
       <translation>Custom</translation>
-    </message>
-    <message>
-      <source>POSCAR</source>
-      <translation>POSCAR</translation>
-    </message>
-    <message>
-      <source>INCAR</source>
-      <translation>INCAR</translation>
-    </message>
-    <message>
-      <source>KPOINTS</source>
-      <translation>KPOINTS</translation>
-    </message>
-    <message>
-      <source>POTCAR</source>
-      <translation>POTCAR</translation>
-    </message>
-    <message>
-      <source>Output directory:</source>
-      <translation>Output directory:</translation>
-    </message>
-    <message>
-      <source>Browse...</source>
-      <translation>Browse...</translation>
-    </message>
-    <message>
-      <source>Generate</source>
-      <translation>Generate</translation>
     </message>
     <message>
       <source>Cancel</source>
@@ -1435,22 +1431,6 @@ Files: {}</source>
 Files: {}</translation>
     </message>
     <message>
-      <source>Current project (new run)</source>
-      <translation>Current project (new run)</translation>
-    </message>
-    <message>
-      <source>Folder:</source>
-      <translation>Folder:</translation>
-    </message>
-    <message>
-      <source>Run name:</source>
-      <translation>Run name:</translation>
-    </message>
-    <message>
-      <source>Names the new run — becomes the runs/&lt;id&gt;/ directory (empty: automatic from task and structure).</source>
-      <translation>Names the new run — becomes the runs/&lt;id&gt;/ directory (empty: automatic from task and structure).</translation>
-    </message>
-    <message>
       <source>No Project Open</source>
       <translation>No Project Open</translation>
     </message>
@@ -1479,20 +1459,112 @@ Files: {}</source>
 Files: {}</translation>
     </message>
     <message>
-      <source>{}
-
-Partially written files were removed.</source>
-      <translation>{}
-
-Partially written files were removed.</translation>
-    </message>
-    <message>
       <source>Not Periodic</source>
       <translation>Not Periodic</translation>
     </message>
     <message>
       <source>The structure is not periodic. Close the dialog, wrap the structure in a periodic cell and try again.</source>
       <translation>The structure is not periodic. Close the dialog, wrap the structure in a periodic cell and try again.</translation>
+    </message>
+    <message>
+      <source>Browse…</source>
+      <translation>Browse…</translation>
+    </message>
+    <message>
+      <source>Calculation type</source>
+      <translation>Calculation type</translation>
+    </message>
+    <message>
+      <source>Choose a POTCAR library first.</source>
+      <translation>Choose a POTCAR library first.</translation>
+    </message>
+    <message>
+      <source>Choose a project to continue</source>
+      <translation>Choose a project to continue</translation>
+    </message>
+    <message>
+      <source>Create Run</source>
+      <translation>Create Run</translation>
+    </message>
+    <message>
+      <source>Create and Run Locally…</source>
+      <translation>Create and Run Locally…</translation>
+    </message>
+    <message>
+      <source>Export Files</source>
+      <translation>Export Files</translation>
+    </message>
+    <message>
+      <source>Files only</source>
+      <translation>Files only</translation>
+    </message>
+    <message>
+      <source>Inputs in use</source>
+      <translation>Inputs in use</translation>
+    </message>
+    <message>
+      <source>New Calculation &amp; Input Files</source>
+      <translation>New Calculation &amp; Input Files</translation>
+    </message>
+    <message>
+      <source>New Project…</source>
+      <translation>New Project…</translation>
+    </message>
+    <message>
+      <source>Open Project…</source>
+      <translation>Open Project…</translation>
+    </message>
+    <message>
+      <source>Output folder</source>
+      <translation>Output folder</translation>
+    </message>
+    <message>
+      <source>Project run</source>
+      <translation>Project run</translation>
+    </message>
+    <message>
+      <source>Replace input files?</source>
+      <translation>Replace input files?</translation>
+    </message>
+    <message>
+      <source>Run name</source>
+      <translation>Run name</translation>
+    </message>
+    <message>
+      <source>Run {} is active. Choose another folder.</source>
+      <translation>Run {} is active. Choose another folder.</translation>
+    </message>
+    <message>
+      <source>Save Structure As…</source>
+      <translation>Save Structure As…</translation>
+    </message>
+    <message>
+      <source>Save {}…</source>
+      <translation>Save {}…</translation>
+    </message>
+    <message>
+      <source>Saved {}</source>
+      <translation>Saved {}</translation>
+    </message>
+    <message>
+      <source>These files already exist in {}. Replace them?
+
+{}</source>
+      <translation>These files already exist in {}. Replace them?
+
+{}</translation>
+    </message>
+    <message>
+      <source>Use the suggested name</source>
+      <translation>Use the suggested name</translation>
+    </message>
+    <message>
+      <source>Writes files without creating a project run</source>
+      <translation>Writes files without creating a project run</translation>
+    </message>
+    <message>
+      <source>{}  ·  {} atoms</source>
+      <translation>{}  ·  {} atoms</translation>
     </message>
   </context>
   <context>
@@ -1871,10 +1943,6 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
   <context>
     <name>MeasurementPanel</name>
     <message>
-      <source>Measurements</source>
-      <translation>Measurements</translation>
-    </message>
-    <message>
       <source>Clear All</source>
       <translation>Clear All</translation>
     </message>
@@ -1889,6 +1957,10 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
     <message>
       <source>Dihedral</source>
       <translation>Dihedral</translation>
+    </message>
+    <message>
+      <source>Select a measurement tool, then click atoms in the 3D view.</source>
+      <translation>Select a measurement tool, then click atoms in the 3D view.</translation>
     </message>
   </context>
   <context>
@@ -1954,16 +2026,16 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
       <translation>MAGMOM</translation>
     </message>
     <message>
-      <source>MAGMOM (initial magnetic moments)</source>
-      <translation>MAGMOM (initial magnetic moments)</translation>
-    </message>
-    <message>
       <source>Set initial magnetic moments per atom (VASP MAGMOM); unset atoms are written as 0.0</source>
       <translation>Set initial magnetic moments per atom (VASP MAGMOM); unset atoms are written as 0.0</translation>
     </message>
     <message>
       <source>Initial magnetic moment in μB (e.g. 5 or -5)</source>
       <translation>Initial magnetic moment in μB (e.g. 5 or -5)</translation>
+    </message>
+    <message>
+      <source>Initial moment</source>
+      <translation>Initial moment</translation>
     </message>
   </context>
   <context>
@@ -2667,14 +2739,6 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
   <context>
     <name>WelcomePage</name>
     <message>
-      <source>VASPen</source>
-      <translation>VASPen</translation>
-    </message>
-    <message>
-      <source>Visual structure modeling for VASP</source>
-      <translation>Visual structure modeling for VASP</translation>
-    </message>
-    <message>
       <source>Recent Projects</source>
       <translation>Recent Projects</translation>
     </message>
@@ -2726,6 +2790,14 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
       <source>Drag and drop a structure file anywhere in this window.</source>
       <translation>Drag and drop a structure file anywhere in this window.</translation>
     </message>
+    <message>
+      <source>Choose a structure to export input files or start a local calculation.</source>
+      <translation>Choose a structure to export input files or start a local calculation.</translation>
+    </message>
+    <message>
+      <source>New Calculation…</source>
+      <translation>New Calculation…</translation>
+    </message>
   </context>
   <context>
     <name>ProjectPanel</name>
@@ -2748,10 +2820,6 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Runs</source>
       <translation>Runs</translation>
-    </message>
-    <message>
-      <source>Open a project (File → Open Project) or let the AI create runs — new runs appear here in real time.</source>
-      <translation>Open a project (File → Open Project) or let the AI create runs — new runs appear here in real time.</translation>
     </message>
     <message>
       <source>Set Status</source>
@@ -2802,12 +2870,64 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
       <translation>The run already contains calculation outputs — they will be deleted with it.</translation>
     </message>
     <message>
-      <source>Run Locally</source>
-      <translation>Run Locally</translation>
-    </message>
-    <message>
       <source>Stop Job</source>
       <translation>Stop Job</translation>
+    </message>
+    <message>
+      <source>Choose File → New Project or Open Project to run VASP locally.</source>
+      <translation>Choose File → New Project or Open Project to run VASP locally.</translation>
+    </message>
+    <message>
+      <source>Run Locally…</source>
+      <translation>Run Locally…</translation>
+    </message>
+    <message>
+      <source>View Job</source>
+      <translation>View Job</translation>
+    </message>
+    <message>
+      <source>View Output</source>
+      <translation>View Output</translation>
+    </message>
+    <message>
+      <source>Click New Calculation to prepare the first run.</source>
+      <translation>Click New Calculation to prepare the first run.</translation>
+    </message>
+    <message>
+      <source>New Calculation…</source>
+      <translation>New Calculation…</translation>
+    </message>
+    <message>
+      <source>binary</source>
+      <translation>binary</translation>
+    </message>
+    <message>
+      <source>done</source>
+      <translation>done</translation>
+    </message>
+    <message>
+      <source>failed</source>
+      <translation>failed</translation>
+    </message>
+    <message>
+      <source>inputs-ready</source>
+      <translation>inputs-ready</translation>
+    </message>
+    <message>
+      <source>running</source>
+      <translation>running</translation>
+    </message>
+    <message>
+      <source>structure</source>
+      <translation>structure</translation>
+    </message>
+    <message>
+      <source>submitted</source>
+      <translation>submitted</translation>
+    </message>
+    <message>
+      <source>text</source>
+      <translation>text</translation>
     </message>
   </context>
   
@@ -2824,6 +2944,26 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Show in Explorer</source>
       <translation>Show in Explorer</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>Close</translation>
+    </message>
+    <message>
+      <source>Follow latest output</source>
+      <translation>Follow latest output</translation>
+    </message>
+    <message>
+      <source>[read error: {}]</source>
+      <translation>[read error: {}]</translation>
+    </message>
+    <message>
+      <source>[…older content truncated]</source>
+      <translation>[…older content truncated]</translation>
+    </message>
+    <message>
+      <source>{}  ({} bytes)</source>
+      <translation>{}  ({} bytes)</translation>
     </message>
   </context>
   <context>
@@ -2940,6 +3080,14 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
       <source>pseudo-H marks a pseudo-hydrogen embedded in an *_h potential (it fills the empty d-band) — it is not a real hydrogen in the structure.</source>
       <translation>pseudo-H marks a pseudo-hydrogen embedded in an *_h potential (it fills the empty d-band) — it is not a real hydrogen in the structure.</translation>
     </message>
+    <message>
+      <source>Inputs are read-only while this run is marked running. Reopen the editor after it finishes.</source>
+      <translation>Inputs are read-only while this run is marked running. Reopen the editor after it finishes.</translation>
+    </message>
+    <message>
+      <source>Marking this run done requires CONTCAR or OSZICAR. The input files have not been changed.</source>
+      <translation>Marking this run done requires CONTCAR or OSZICAR. The input files have not been changed.</translation>
+    </message>
   </context>
   <context>
     <name>StructurePickerDialog</name>
@@ -2954,6 +3102,195 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>(No structures registered — add some to the project first.)</source>
       <translation>(No structures registered — add some to the project first.)</translation>
+    </message>
+  </context>
+  <context>
+    <name>JobPanel</name>
+    <message>
+      <source>Elapsed</source>
+      <translation>Elapsed</translation>
+    </message>
+    <message>
+      <source>Exit code {}</source>
+      <translation>Exit code {}</translation>
+    </message>
+    <message>
+      <source>Failed</source>
+      <translation>Failed</translation>
+    </message>
+    <message>
+      <source>Finished</source>
+      <translation>Finished</translation>
+    </message>
+    <message>
+      <source>No output was written.</source>
+      <translation>No output was written.</translation>
+    </message>
+    <message>
+      <source>Process started. Waiting for output from VASP…</source>
+      <translation>Process started. Waiting for output from VASP…</translation>
+    </message>
+    <message>
+      <source>Running</source>
+      <translation>Running</translation>
+    </message>
+    <message>
+      <source>Save failed</source>
+      <translation>Save failed</translation>
+    </message>
+    <message>
+      <source>Select a run in the project and click Run Locally.</source>
+      <translation>Select a run in the project and click Run Locally.</translation>
+    </message>
+    <message>
+      <source>Serial</source>
+      <translation>Serial</translation>
+    </message>
+    <message>
+      <source>Status</source>
+      <translation>Status</translation>
+    </message>
+    <message>
+      <source>Stop Job</source>
+      <translation>Stop Job</translation>
+    </message>
+    <message>
+      <source>Stopped</source>
+      <translation>Stopped</translation>
+    </message>
+    <message>
+      <source>Stopping…</source>
+      <translation>Stopping…</translation>
+    </message>
+    <message>
+      <source>View Output</source>
+      <translation>View Output</translation>
+    </message>
+    <message>
+      <source>{} MPI ranks</source>
+      <translation>{} MPI ranks</translation>
+    </message>
+    <message>
+      <source>1 MPI rank</source>
+      <translation>1 MPI rank</translation>
+    </message>
+    <message>
+      <source>Run / Project</source>
+      <translation>Run / Project</translation>
+    </message>
+  </context>
+  <context>
+    <name>LocalRunDialog</name>
+    <message>
+      <source>All required files found</source>
+      <translation>All required files found</translation>
+    </message>
+    <message>
+      <source>Browse…</source>
+      <translation>Browse…</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
+    </message>
+    <message>
+      <source>Cannot find bin/{}. Check the folder or executable.</source>
+      <translation>Cannot find bin/{}. Check the folder or executable.</translation>
+    </message>
+    <message>
+      <source>Check again</source>
+      <translation>Check again</translation>
+    </message>
+    <message>
+      <source>Choose the VASP installation folder</source>
+      <translation>Choose the VASP installation folder</translation>
+    </message>
+    <message>
+      <source>Choose your VASP folder to continue.</source>
+      <translation>Choose your VASP folder to continue.</translation>
+    </message>
+    <message>
+      <source>Executable</source>
+      <translation>Executable</translation>
+    </message>
+    <message>
+      <source>Folder containing bin/</source>
+      <translation>Folder containing bin/</translation>
+    </message>
+    <message>
+      <source>Inputs</source>
+      <translation>Inputs</translation>
+    </message>
+    <message>
+      <source>Launch</source>
+      <translation>Launch</translation>
+    </message>
+    <message>
+      <source>Live log in vasp.out</source>
+      <translation>Live log in vasp.out</translation>
+    </message>
+    <message>
+      <source>MPI ranks</source>
+      <translation>MPI ranks</translation>
+    </message>
+    <message>
+      <source>MPI · 1 rank</source>
+      <translation>MPI · 1 rank</translation>
+    </message>
+    <message>
+      <source>MPI · {} ranks</source>
+      <translation>MPI · {} ranks</translation>
+    </message>
+    <message>
+      <source>Missing or empty: {}</source>
+      <translation>Missing or empty: {}</translation>
+    </message>
+    <message>
+      <source>Output</source>
+      <translation>Output</translation>
+    </message>
+    <message>
+      <source>Previous output found. Running again replaces vasp.out and may overwrite other results.</source>
+      <translation>Previous output found. Running again replaces vasp.out and may overwrite other results.</translation>
+    </message>
+    <message>
+      <source>Run Locally</source>
+      <translation>Run Locally</translation>
+    </message>
+    <message>
+      <source>Run again</source>
+      <translation>Run again</translation>
+    </message>
+    <message>
+      <source>Serial · 1 process (mpiexec not found in bin/)</source>
+      <translation>Serial · 1 process (mpiexec not found in bin/)</translation>
+    </message>
+    <message>
+      <source>Start calculation</source>
+      <translation>Start calculation</translation>
+    </message>
+    <message>
+      <source>VASP folder</source>
+      <translation>VASP folder</translation>
+    </message>
+    <message>
+      <source>Working directory</source>
+      <translation>Working directory</translation>
+    </message>
+  </context>
+  <context>
+    <name>BrandPanel</name>
+    <message>
+      <source>Loading structure tools…</source>
+      <translation>Loading structure tools…</translation>
+    </message>
+    <message>
+      <source>Preparing the workspace…</source>
+      <translation>Preparing the workspace…</translation>
+    </message>
+    <message>
+      <source>Structure modeling and VASP calculations</source>
+      <translation>Structure modeling and VASP calculations</translation>
     </message>
   </context>
 </TS>

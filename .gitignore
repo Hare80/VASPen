@@ -14,12 +14,9 @@ build/
 .coverage
 htmlcov/
 
-# Personal local demo files — never commit, never ship in releases
-# (build.py bundles only git-TRACKED examples/)
-examples/local-sample
-examples/local-sample
-examples/local-sample
-examples/h2o.xyz
+# Local structures are private by default. Tracked examples stay tracked.
+/examples/**
+!/examples/**/
 
 # Private editor settings remain local.
 /.*/

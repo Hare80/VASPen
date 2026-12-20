@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from vaspen.ui.menu_button import MenuButton
+from vaspen.utils.theme import input_font
 
 from vaspen.core.vasp_input import (
     generate_kpoints_automatic,
@@ -91,7 +92,7 @@ class KpointsEditorPanel(QWidget):
         layout.addWidget(self._preview_label)
         self._preview = QTextEdit()
         self._preview.setReadOnly(True)
-        self._preview.setFontFamily("Consolas, monospace")
+        self._preview.setFont(input_font())
         self._preview.setMaximumHeight(180)
         layout.addWidget(self._preview)
 

@@ -243,7 +243,13 @@ def test_regen_potcar_preserves_variants(qtbot, project_with_runs,
         "    End of Dataset\n", encoding="utf-8")
     dlg = RunEditorDialog(project, "001-scf")
     qtbot.addWidget(dlg)
+    dlg._incar_panel.apply_tag("IVDW", "11")
+    dlg._kpoints_panel._k1_spin.setValue(8)
+    dlg._status_combo.setCurrentText("submitted")
     dlg._on_regen_potcar()
+    assert "IVDW" in dlg._incar_panel.content()
+    assert dlg._kpoints_panel._k1_spin.value() == 8
+    assert dlg._status_combo.currentText() == "submitted"
     content = (run_dir / "POTCAR").read_text("utf-8")
     assert "# Si_d_variant" in content
     card = json.loads((run_dir / "run.json").read_text("utf-8"))
@@ -304,7 +310,59 @@ def test_editor_status_combo_manual_only(qtbot, project_with_runs,
     items = [dlg._status_combo.itemText(i)
              for i in range(dlg._status_combo.count())]
     assert "running" not in items
+    incar = project.run_dir("001-scf") / "INCAR"
+    before = incar.read_bytes()
+    dlg._incar_panel.apply_tag("IVDW", "11")
     dlg._status_combo.setCurrentText("done")
     dlg._on_apply()
     assert warned
+    assert incar.read_bytes() == before
     assert project.run_entry("001-scf")["status"] == "inputs-ready"
+
+
+def test_running_editor_is_read_only(qtbot, project_with_runs):
+    from PySide6.QtWidgets import QPushButton
+
+    project = project_with_runs
+    project.set_run_status("001-scf", "running", source="executor")
+    dlg = RunEditorDialog(project, "001-scf")
+    qtbot.addWidget(dlg)
+    assert dlg._status_combo.currentText() == "running"
+    assert not dlg._status_combo.isEnabled()
+    assert not dlg._apply_button.isEnabled()
+    assert not dlg._lock_note.isHidden()
+    assert dlg._incar_panel._preview.isReadOnly()
+    assert dlg._incar_panel._preview.isEnabled()
+    assert dlg._kpoints_panel._k1_spin.isReadOnly()
+    for index in (2, 3):
+        assert not dlg._tabs.widget(index).findChild(QPushButton).isEnabled()
+    run_dir = project.run_dir("001-scf")
+    before = {p.name: p.read_bytes() for p in run_dir.iterdir()}
+    dlg._on_apply()
+    dlg._on_regen_potcar()
+    dlg._on_regen_poscar()
+    assert project.run_entry("001-scf")["status"] == "running"
+    assert before == {p.name: p.read_bytes() for p in run_dir.iterdir()}
+
+
+def test_editor_rechecks_after_overwrite_prompt(qtbot, project_with_runs,
+                                                monkeypatch):
+    project = project_with_runs
+    run_dir = project.run_dir("002-neb")
+    # NEB outputs in the frame folders require the same check.
+    (run_dir / "01" / "OSZICAR").touch()
+    dlg = RunEditorDialog(project, "002-neb")
+    qtbot.addWidget(dlg)
+    before = (run_dir / "INCAR").read_bytes()
+    dlg._incar_panel.apply_tag("IVDW", "11")
+
+    def submit_during_prompt(*args, **kwargs):
+        project.set_run_status("002-neb", "running", source="executor")
+        return QMessageBox.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", submit_during_prompt)
+    dlg._on_apply()
+    assert dlg._status_combo.currentText() == "running"
+    assert not dlg._apply_button.isEnabled()
+    assert (run_dir / "INCAR").read_bytes() == before
+    assert project.run_entry("002-neb")["status"] == "running"

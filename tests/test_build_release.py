@@ -3,16 +3,50 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import stat
 import subprocess
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from scripts import build
 from scripts.build import _tracked_examples
 
-pytest.importorskip("pytest")
-_GIT = subprocess.run(["git", "--version"], capture_output=True)
-HAS_GIT = _GIT.returncode == 0
+HAS_GIT = shutil.which("git") is not None
+
+
+def test_smoke_only_stops_the_process_it_started(tmp_path, monkeypatch):
+    log = tmp_path / "test.log"
+    log.write_bytes(b"VASPen started (old session)\n")
+    commands = []
+
+    class Process:
+        pid = 123
+
+        def poll(self):
+            return None
+
+        def wait(self, **kwargs):
+            return 0
+
+    def launch(*args, **kwargs):
+        with log.open("ab") as handle:
+            handle.write(b"VASPen started (test)\n")
+        return Process()
+
+    def command(args, **kwargs):
+        commands.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout="")
+
+    monkeypatch.setattr(build, "_frozen_log_path", lambda: log)
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    monkeypatch.setattr(subprocess, "run", command)
+    build._smoke_test()
+    assert commands[-1] == ["taskkill", "/T", "/F", "/PID", "123"]
 
 
 def _init_repo(tmp_path: Path) -> Path:
@@ -48,28 +82,139 @@ def test_only_committed_examples_bundle(tmp_path):
 
 
 @pytest.mark.skipif(not HAS_GIT, reason="git not available")
-def test_fresh_repo_falls_back_to_index(tmp_path):
-    """No commits yet: ls-tree fails, the index fallback applies."""
+def test_fresh_repo_never_bundles_index(tmp_path):
     root = _init_repo(tmp_path)
-    (root / "examples" / "Cu.vasp").write_text("x", encoding="utf-8")
-    subprocess.run(["git", "add", "examples/Cu.vasp"], cwd=root,
-                   check=True)
-    files = [f.name for f in _tracked_examples(root)]
-    assert files == ["Cu.vasp"]
+    (root / "examples" / "draft.txt").write_bytes(b"draft")
+    subprocess.run(["git", "add", "examples"], cwd=root, check=True)
+    assert _tracked_examples(root) == []
 
 
-def test_no_git_at_all_falls_back_to_disk(tmp_path, monkeypatch):
+def _isolated_dist(root, monkeypatch):
+    dest = root / "dist" / "VASPen"
+    monkeypatch.setattr(build, "ROOT", root)
+    monkeypatch.setattr(build, "RESOURCES", root / "vaspen" / "resources")
+    monkeypatch.setattr(build, "DIST_APP", dest)
+    monkeypatch.setattr(build, "BUILD_DIR", root / "build")
+    monkeypatch.setattr(build, "BUNDLED_DOCS", [])
+    return dest
+
+
+def test_without_git_examples_stay_empty(tmp_path, monkeypatch):
     root = tmp_path / "plain"
     (root / "examples").mkdir(parents=True)
-    (root / "examples" / "a.vasp").write_text("x", encoding="utf-8")
-    (root / "examples" / "sub").mkdir()
-    (root / "examples" / "sub" / "b.vasp").write_text("y",
-                                                      encoding="utf-8")
+    (root / "examples" / "draft.txt").write_bytes(b"unverified")
+    dest = _isolated_dist(root, monkeypatch)
+    (dest / "examples").mkdir(parents=True)
+    (dest / "examples" / "stale.txt").write_bytes(b"stale")
 
     def _no_git(*a, **k):
         raise OSError("git not found")
 
-    monkeypatch.setattr("scripts.build.subprocess.run", _no_git)
-    files = sorted(f.name for f in _tracked_examples(root)
-                   if f.is_file())
-    assert files == ["a.vasp", "b.vasp"]
+    monkeypatch.setattr(build.subprocess, "run", _no_git)
+    assert _tracked_examples(root) == []
+    build._bundle_release_files()
+    assert list((dest / "examples").iterdir()) == []
+    with pytest.raises(SystemExit, match="HEAD"):
+        build._resource_files()
+
+
+def test_bundle_rejects_linked_output_before_cleaning(tmp_path, monkeypatch):
+    dest = _isolated_dist(tmp_path, monkeypatch)
+    (dest / "examples").mkdir(parents=True)
+    marker = dest / "examples" / "marker"
+    marker.touch()
+    lstat = Path.lstat
+
+    def linked_parent(path):
+        if path == dest:
+            # Simulate a Windows junction without creating a real one.
+            return SimpleNamespace(st_mode=stat.S_IFDIR,
+                                   st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        return lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", linked_parent)
+    with pytest.raises(SystemExit, match="links"):
+        build._bundle_release_files()
+    assert marker.exists()
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git not available")
+def test_bundle_uses_actual_blobs_and_removes_stale_examples(tmp_path, monkeypatch):
+    root = _init_repo(tmp_path)
+    dest = _isolated_dist(root, monkeypatch)
+    stale = dest / "examples" / "old"
+    stale.mkdir(parents=True)
+    (stale / "draft.txt").write_bytes(b"stale")
+    public = root / "examples" / "sample 测试" / "POSCAR"
+    public.parent.mkdir()
+    public.write_bytes(b"published\x00\n")
+    (public.parent / "POTCAR").write_bytes(b"exclude")
+    subprocess.run(["git", "add", "examples"], cwd=root, check=True)
+    # A mode-120000 entry also works on Windows without symlink privileges.
+    oid = subprocess.check_output(
+        ["git", "rev-parse", ":examples/sample 测试/POSCAR"], cwd=root,
+        text=True).strip()
+    subprocess.run(["git", "update-index", "--add", "--cacheinfo",
+                    f"120000,{oid},examples/link"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "sample"], cwd=root, check=True)
+    public.write_bytes(b"staged")
+    subprocess.run(["git", "add", "examples"], cwd=root, check=True)
+    public.write_bytes(b"modified")
+    (root / "examples" / "link").write_bytes(b"worktree")
+    assert _tracked_examples(root) == [public]
+    build._bundle_release_files()
+    archive = build._make_zip("0.0")
+    with zipfile.ZipFile(archive) as zf:
+        files = [name for name in zf.namelist() if not name.endswith("/")]
+        assert files == ["VASPen/examples/sample 测试/POSCAR"]
+        assert zf.read(files[0]) == b"published\x00\n"
+
+    # A failed blob read must never fall back to the modified file.
+    monkeypatch.setattr(build, "_read_blob", lambda *_: None)
+    build._bundle_release_files()
+    assert list((dest / "examples").iterdir()) == []
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git not available")
+def test_packagers_only_receive_verified_runtime_assets(tmp_path, monkeypatch):
+    root = _init_repo(tmp_path)
+    _isolated_dist(root, monkeypatch)
+    assets = build.RESOURCES
+    for name in (*build.PUBLIC_RESOURCES, "icons/source.png",
+                 "potcars/demo/POTCAR", "themes/extra.qss"):
+        src = assets / name
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_bytes(b"public")
+    subprocess.run(["git", "add", "vaspen"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "assets"], cwd=root, check=True)
+    (assets / "i18n" / "draft.qm").write_bytes(b"draft")
+    (assets / "i18n" / "vaspen_zh.qm").write_bytes(b"current")
+    (assets / "themes" / "dark.qss").write_bytes(b"current")
+    captured = {}
+    run = subprocess.run
+
+    def capture(cmd, **kwargs):
+        if cmd[0] == "git":
+            return run(cmd, **kwargs)
+        captured[cmd[2]] = cmd
+
+    monkeypatch.setattr(build.subprocess, "run", capture)
+    monkeypatch.setattr(build, "_read_version", lambda: "0.0")
+    monkeypatch.setattr(build, "_write_version_file", lambda _: root / "version")
+    monkeypatch.setattr(build, "_bundle_release_files", lambda: None)
+    monkeypatch.setattr(build, "_make_zip", lambda *a, **kw: None)
+    monkeypatch.setattr(build, "_verify_dist", lambda *a, **kw: None)
+    build.build_pyinstaller()
+    build.build_nuitka()
+    expected = {assets / name for name in build.PUBLIC_RESOURCES}
+    pyinstaller = captured["PyInstaller"]
+    assert {Path(pyinstaller[i + 1].rsplit(os.pathsep, 1)[0])
+            for i, flag in enumerate(pyinstaller) if flag == "--add-data"} == expected
+    nuitka = captured["nuitka"]
+    assert not any(flag.startswith("--include-data-dir") for flag in nuitka)
+    assert {Path(flag.split("=", 2)[1]) for flag in nuitka
+            if flag.startswith("--include-data-files=")} == expected
+
+    (assets / "icons" / "app.png").write_bytes(b"modified")
+    with pytest.raises(SystemExit, match="Icon"):
+        build._resource_files()

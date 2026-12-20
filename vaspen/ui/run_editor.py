@@ -14,29 +14,32 @@ never touches frame directories.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
-    QComboBox,
+    QAbstractSpinBox,
     QDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
+    QSlider,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from vaspen.core.input_files import write_inputs
 from vaspen.core.potcar_info import parse_potcar_sections
 from vaspen.core.project import Project, RUN_STATUSES
 from vaspen.core.vasp_input import parse_incar_content
 from vaspen.ui.incar_editor import IncarEditorPanel
 from vaspen.ui.kpoints_editor import KpointsEditorPanel
+from vaspen.ui.menu_button import MenuButton
 from vaspen.utils.config import AppConfig
 from vaspen.utils.logger import logger
 
@@ -50,6 +53,7 @@ class RunEditorDialog(QDialog):
         self._project = project
         self._run_id = run_id
         self._entry = dict(project.run_entry(run_id))
+        self._read_only = False
         self._is_neb = self._entry.get("type") == "neb"
         # for NEB runs the manifest's structure is the INITIAL endpoint;
         # the final one is recorded on the card's parameters
@@ -69,6 +73,9 @@ class RunEditorDialog(QDialog):
         self._build_ui()
         self._restore_geometry()
         self._load()
+        self._entry["status"] = project.run_entry(run_id)["status"]
+        self._status_combo.setCurrentText(self._entry["status"])
+        self._check_writable()
 
     # -- UI --------------------------------------------------------------
 
@@ -94,7 +101,7 @@ class RunEditorDialog(QDialog):
                 self._entry.get("structure", "")))
             self._final_label = None
             info_bar.addWidget(self._structure_label)
-        self._status_combo = QComboBox()
+        self._status_combo = MenuButton()
         for status in RUN_STATUSES:
             if status == "running":
                 continue  # owned by the launcher, not hand-editable
@@ -103,6 +110,13 @@ class RunEditorDialog(QDialog):
         info_bar.addWidget(QLabel(self.tr("Status:")))
         info_bar.addWidget(self._status_combo)
         layout.addLayout(info_bar)
+
+        self._lock_note = QLabel(self.tr(
+            "Inputs are read-only while this run is marked running. "
+            "Reopen the editor after it finishes."))
+        self._lock_note.setWordWrap(True)
+        self._lock_note.hide()
+        layout.addWidget(self._lock_note)
 
         self._tabs = QTabWidget()
         self._incar_panel = IncarEditorPanel(
@@ -124,11 +138,11 @@ class RunEditorDialog(QDialog):
         layout.addWidget(self._tabs, 1)
 
         buttons = QHBoxLayout()
-        apply_btn = QPushButton(self.tr("&Apply"))
-        apply_btn.setDefault(True)
-        apply_btn.clicked.connect(self._on_apply)
+        self._apply_button = QPushButton(self.tr("&Apply"))
+        self._apply_button.setDefault(True)
+        self._apply_button.clicked.connect(self._on_apply)
         buttons.addStretch(1)
-        buttons.addWidget(apply_btn)
+        buttons.addWidget(self._apply_button)
         close_btn = QPushButton(self.tr("Close"))
         close_btn.clicked.connect(self.reject)
         buttons.addWidget(close_btn)
@@ -227,17 +241,6 @@ class RunEditorDialog(QDialog):
 
     def _load(self) -> None:
         run_dir = self._project.run_dir(self._run_id)
-        entry = self._entry
-        current = (entry["status"] if entry["status"]
-                   in ("inputs-ready", "submitted", "done", "failed")
-                   else "inputs-ready")
-        self._status_combo.setCurrentIndex(
-            [self._status_combo.itemText(i)
-             for i in range(self._status_combo.count())].index(current))
-        if entry["status"] == "running":
-            # a live calculation owns the status; Apply must not be
-            # able to silently demote it
-            self._status_combo.setEnabled(False)
 
         incar_path = run_dir / "INCAR"
         if incar_path.exists():
@@ -255,17 +258,15 @@ class RunEditorDialog(QDialog):
             if note:
                 self._kpoints_note.setText(note)
 
-        card_path = run_dir / "run.json"
-        potcar_info = ""
-        if card_path.exists():
-            try:
-                card = json.loads(card_path.read_text("utf-8"))
-                params = card.get("parameters", {})
-                potcar_info = self.tr("Functional: {}").format(
-                    params.get("functional", "?"))
-            except (OSError, json.JSONDecodeError):
-                pass
-        potcar = run_dir / "POTCAR"
+        self._load_potcar()
+
+    def _load_potcar(self) -> None:
+        # Regenerating POTCAR must leave any pending edits on the
+        # INCAR/KPOINTS tabs and the status selector intact.
+        params = self._project.run_parameters(self._run_id)
+        potcar_info = self.tr("Functional: {}").format(
+            params.get("functional", "?"))
+        potcar = self._project.run_dir(self._run_id) / "POTCAR"
         if potcar.exists():
             potcar_info += "\n" + self.tr(
                 "POTCAR present ({} KB)").format(
@@ -282,20 +283,61 @@ class RunEditorDialog(QDialog):
 
     # -- actions -----------------------------------------------------------
 
-    def _confirm_overwrite(self) -> bool:
-        run_dir = self._project.run_dir(self._run_id)
-        if (run_dir / "CONTCAR").exists() or (run_dir / "OSZICAR").exists():
+    def _check_writable(self) -> bool:
+        """A bridge submission may have started since the dialog opened."""
+        if self._read_only:
+            return False
+        try:
+            status = self._project.run_entry(self._run_id)["status"]
+        except ValueError as exc:
+            QMessageBox.warning(self, self.windowTitle(), str(exc))
+            return False
+        if status != "running":
+            return True
+        self._read_only = True
+        self._lock_note.show()
+        self._status_combo.clear()
+        self._status_combo.addItem(status)
+        self._status_combo.setEnabled(False)
+        self._apply_button.setEnabled(False)
+        # Leave the tabs, scrollbars and copyable text usable. This also
+        # covers both standalone Regenerate buttons on the last tabs.
+        for index in range(self._tabs.count()):
+            page = self._tabs.widget(index)
+            for kind in (QAbstractButton, QSlider):
+                for widget in page.findChildren(kind):
+                    widget.setEnabled(False)
+            for kind in (QAbstractSpinBox, QLineEdit, QTextEdit):
+                for widget in page.findChildren(kind):
+                    widget.setReadOnly(True)
+            for table in page.findChildren(QTableWidget):
+                table.setEditTriggers(
+                    QAbstractItemView.EditTrigger.NoEditTriggers)
+        return False
+
+    def _confirm_overwrite(self, *, status: str | None = None) -> bool:
+        if not self._check_writable():
+            return False
+        if self._project._has_outputs(self._run_id):
             reply = QMessageBox.question(
                 self, self.tr("Run: {}").format(self._run_id),
                 self.tr("This run directory already contains calculation "
                         "outputs — applying will overwrite input files. "
                         "Continue?"))
-            return reply == QMessageBox.Yes
+            # The confirmation itself runs a nested event loop.
+            return reply == QMessageBox.Yes and self._check_writable()
+        if status == "done" and self._entry["status"] != "done":
+            # Reject a manual status error before modifying any input.
+            QMessageBox.warning(self, self.windowTitle(), self.tr(
+                "Marking this run done requires CONTCAR or OSZICAR. "
+                "The input files have not been changed."))
+            return False
         return True
 
     def _on_apply(self) -> None:
         """Write INCAR/KPOINTS from the panels (WYSIWYG) + status."""
-        if not self._confirm_overwrite():
+        status = self._status_combo.currentText()
+        if not self._confirm_overwrite(status=status):
             return
         run_dir = self._project.run_dir(self._run_id)
         try:
@@ -306,10 +348,8 @@ class RunEditorDialog(QDialog):
                 self._run_id), str(exc))
             return
         try:
-            (run_dir / "INCAR").write_text(incar + "\n", encoding="utf-8",
-                                           newline="\n")
-            (run_dir / "KPOINTS").write_text(
-                kpoints + "\n", encoding="utf-8", newline="\n")
+            write_inputs(run_dir, {"INCAR": incar.rstrip("\n") + "\n",
+                                   "KPOINTS": kpoints.rstrip("\n") + "\n"})
         except OSError as exc:
             # e.g. the run was deleted from the project panel while
             # this editor stayed open
@@ -317,8 +357,8 @@ class RunEditorDialog(QDialog):
                 self._run_id), str(exc))
             return
         try:
-            self._project.set_run_status(
-                self._run_id, self._status_combo.currentText())
+            if status != self._entry["status"]:
+                self._project.set_run_status(self._run_id, status)
         except ValueError as exc:
             QMessageBox.warning(self, self.tr("Run: {}").format(
                 self._run_id), str(exc))
@@ -330,6 +370,8 @@ class RunEditorDialog(QDialog):
     def _on_regen_potcar(self) -> None:
         from vaspen.core.vasp_input import generate_potcar
 
+        if not self._check_writable():
+            return
         library = AppConfig().potcar_library_path
         if not library:
             QMessageBox.information(
@@ -372,9 +414,11 @@ class RunEditorDialog(QDialog):
             self._project.update_run_parameters(
                 self._run_id, {"potcar_variants": variants})
         self._project.add_edition(self._run_id, "gui")
-        self._load()
+        self._load_potcar()
 
     def _on_regen_poscar(self) -> None:
+        if not self._check_writable():
+            return
         if self._structure_model is None:
             QMessageBox.critical(
                 self, self.tr("POSCAR"),

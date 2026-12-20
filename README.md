@@ -1,242 +1,83 @@
 # VASPen
 
-A cross-platform desktop GUI for VASP first-principles calculations. Provides visual structure modeling, VASP input file generation (INCAR, KPOINTS, POSCAR, POTCAR), surface/slab building, and a NEB workflow.
+A desktop application for crystal structure editing, VASP input preparation and local calculations. Developed by **Hare80**. The interface and manuals are available in English and Simplified Chinese.
 
-## Download & Run (Windows)
+[中文用户手册](docs/user-guide-zh.md) · [English user guide](docs/user-guide-en.md) · [Release notes](CHANGELOG.md) · [Windows releases](https://github.com/Hare80/VASPen/releases)
 
-- Download the latest `VASPen-v<version>-win64.zip` from
-  [GitHub Releases](https://github.com/Hare80/VASPen/releases/latest).
-- Unzip anywhere; run `VASPen/VASPen.exe`. **Keep `VASPen.exe` and the
-  `_internal/` folder together** — moving the exe alone breaks it.
-- The exe is not code-signed: on first run Windows SmartScreen may
-  show a warning → **More info → Run anyway**.
-- No Python installation required. See the user guides:
-  [English](docs/user-guide-en.md) · [中文](docs/user-guide-zh.md)
+![VASPen 0.4.0 with the bundled diamond structure in the dark theme](docs/media/workspace-en.png)
 
-Linux users run from source (Quick Start below).
+## Get started
 
-## Features
+**Windows** — Extract the entire Windows x64 ZIP to a writable folder and launch `VASPen.exe`. Keep the executable and `_internal/` together. Open **Help → User Guide** or press F1 for an illustrated offline manual. Before replacing an older installation, let active jobs finish and close that version. An additional launch normally activates the existing window.
 
-- **Structure visualization** — ball-and-stick 3D rendering with mouse rotation, zoom, and pan (Qt native OpenGL)
-- **Multi-format support** — open CIF, XYZ, POSCAR, CONTCAR, XSF, PDB and more (via ASE)
-- **Structure editing** — add/remove/replace atoms, create supercells, sort/wrap atoms
-- **Surface/slab cutting** — specify Miller indices (hkl), layers, and vacuum thickness; re-box slabs that already carry vacuum
-- **Symmetry analysis & cell conversion** — space group / point group, symmetrize, conventional ↔ primitive cells
-- **Periodic wrap** — molecules wrapped into a vacuum box before saving to VASP/CIF formats
-- **INCAR generation** — presets for SCF, Optimization, Band, DOS, Optical, and NEB (community-standard defaults)
-- **KPOINTS generation** — Automatic KSPACING, manual mesh, and line-mode for band structure
-- **POTCAR generation** — per-element pseudopotential selection with recommended semi-core variants, auto-concatenation
-- **One-click input generation** — generate all four VASP input files at once
-- **NEB workflow** — Linear & IDPP interpolation, frozen-atom handling, per-frame editing, standard VASP image layout
-- **Measurements** — distances, angles, dihedrals in the 3D viewport
-- **External file changes** — the GUI detects when the loaded file is modified on disk (editor, script, or the MCP server) and offers a reload
-- **MCP server** — `vaspen-mcp` stdio server exposing the full toolkit to AI clients (MCP-compatible desktop clients), including structure rendering and a code-execution escape hatch
-- **Live bridge** — with VASPen open, MCP tools act on the window's structure in real time; without it, the server runs headlessly on files
-- **Single instance** — launching VASPen again focuses the running window and opens the passed file there (VESTA-style)
-- **Calculation projects** — a project is a plain folder (project.json manifest + structures/ + runs/ with provenance cards); the GUI shows a live tree and AI clients create runs into it
-- **i18n** — English and Chinese interface (switchable live)
-- **Theming** — light/dark themes with live switching
-- **Welcome page** — recent files (click selects, double-click opens) and drag-and-drop opening
-- **Cross-platform** — Windows (primary) and Linux
+**中文快速开始** — 完整解压，双击 `VASPen.exe`。在首页点击 **新建任务**，打开 `examples/C_diamond.vasp`。选择 **项目任务** 可以新建项目并在本机计算，选择 **仅导出文件** 可以直接保存输入。每个页签右上角还能单独保存当前文件。按 F1 打开中文图文手册。
 
-## Requirements
-
-- Python 3.11+
-- PySide6 ≥ 6.6
-- ASE ≥ 3.29
-- pymatgen ≥ 2024.1
-- spglib ≥ 2.3
-- NumPy ≥ 1.26 / SciPy ≥ 1.12
-
-See [pyproject.toml](pyproject.toml) for full dependency list.
-
-## Quick Start
+**From source** — Use Python 3.11 or later and an OpenGL 3.3 capable driver. Windows and Linux share the same application code.
 
 ```bash
-# Clone and enter project
-git clone https://github.com/Hare80/VASPen.git VASPen
+git clone https://github.com/Hare80/VASPen.git
 cd VASPen
-
-# Create virtual environment
 python -m venv .venv
-
-# Activate (Windows PowerShell)
+# Windows PowerShell
 .venv\Scripts\Activate.ps1
-# Activate (Linux)
-source .venv/bin/activate
-
-# Install in editable mode
-pip install -e ".[dev]"
-
-# Run
+# Linux
+# source .venv/bin/activate
+python -m pip install -e .
 python -m vaspen.main
 ```
 
-## Configuring POTCAR Library
+## Prepare and run a calculation
 
-VASPen needs a local pseudopotential library to generate POTCAR files. The library uses the standard VASP pseudopotential directory layout:
+1. Choose **New Calculation…** on the welcome page, toolbar or Project panel. Open a structure if prompted. Try `examples/C_diamond.vasp`.
+2. Set the calculation type. Inspect POSCAR, INCAR, KPOINTS and POTCAR in the same window. Use the button on the active tab to save just that file.
+3. Choose **Files only** to export a set, or **Project run** to save a named calculation. Open or create a project from the same window. The suggested name follows the task type and structure until you edit it.
+4. **Create Run** saves the inputs for later. **Create and Run Locally…** also shows a launch review. Select the VASP installation folder containing `bin/`, executable and MPI rank count. Confirm the working directory before clicking **Start calculation**.
+5. **Local Calculations** shows the current process, elapsed time, latest log lines and stop controls. Keep the launching session open for status updates. An exit code of zero records `done`. Check the calculation outputs separately for convergence.
 
-```
-potcar/
-├── PBE.54/
-│   ├── Fe/POTCAR
-│   ├── O/POTCAR
-│   ├── Ga_d/POTCAR
-│   └── ...
-├── PBE.64/
-│   └── ...
-└── LDA.54/
-    └── ...
-```
+![Reviewing the input files, destination and run name](docs/media/calculation-en.png)
 
-Set the path in **Edit → Preferences → Pseudopotential Library**.
+VASP and its pseudopotential library are separate, user-supplied installations. Set the library location in **Edit → Preferences**. Without one, exporting a set skips POTCAR. An example library layout is `potentials/potpaw_PBE.64/C/POTCAR`. Select `potentials/` as the root in that example.
 
-If you already have such a library, point VASPen to the same directory.
+The launcher looks for `vasp_std`, `vasp_gam` or `vasp_ncl` in the configured `bin/` directory. On Windows, these names have an `.exe` suffix. A bundled `mpiexec` enables MPI launch. Without it, the review reports serial execution. Running again replaces `vasp.out` and can overwrite other results.
 
-## MCP Server (for AI clients)
+## Working with structures
 
-VASPen ships a headless [Model Context Protocol](https://modelcontextprotocol.io)
-server that exposes its structure engine and VASP input generation to AI
-assistants — 31 tools covering file open/save, structure analysis
-(symmetry, bonds, measurements), supercells, surface cutting, NEB
-preparation and one-shot INCAR/KPOINTS/POSCAR/POTCAR generation,
-project management (open/create runs with provenance), plus a
-`render_preview` tool (the AI can see the structure it is working on)
-and a Settings-gated `run_python` escape hatch for anything the fixed
-tools do not cover. The pseudopotential library path configured in the
-GUI preferences is shared with the server.
+- Open CIF, POSCAR, CONTCAR, XYZ, XSF, PDB and other [supported formats](docs/user-guide-en.md#15-supported-formats). Rotate and inspect structures in the native OpenGL viewport.
+- Edit atoms, lattice vectors, constraints and magnetic moments. Build supercells, cleave surfaces, adjust vacuum and inspect symmetry.
+- Prepare NEB images with linear or IDPP interpolation, inspect individual frames and export VASP image directories. The [examples](examples/README.md) include endpoint pairs.
+- Store calculations as ordinary folders with `project.json`, `structures/` and `runs/`. Each run has its own input files and `run.json` provenance card.
 
-**From source (Windows & Linux):**
+## Optional MCP server
 
-```bash
-pip install -e ".[mcp]"
-vaspen-mcp          # stdio MCP server; --version for the version
-```
-
-**Projects:** a project folder keeps structures and every calculation
-organized (`runs/001-scf/`, `002-neb/`… each with a `run.json`
-provenance card). Ask the AI: *"create an SCF run for the current
-structure in my project"* — the run appears in the window's project
-panel in real time. File → New/Open Project.
-
-**Live mode:** when a VASPen window is open (Settings → MCP Server →
-"Enable live bridge", on by default), MCP tools act on that window's
-structure in real time — what the AI cuts, you see rendered. Close the
-window and the same server keeps working headlessly on files.
-
-**From the release zip (Windows):** download the
-`VASPen-v<version>-win64.zip` built with `--with-mcp` and use
-`VASPen/vaspen-mcp/vaspen-mcp.exe` as the command below.
-
-Register it with your AI client, e.g. MCP clients
-(`mcp_config.json`) or editor:
+Install `python -m pip install -e ".[mcp]"`, then run `vaspen-mcp --selftest`. A Windows build made with `--with-mcp` includes `VASPen/vaspen-mcp/vaspen-mcp.exe`. Use the following stdio configuration if the command is on PATH. Otherwise, substitute the executable location in your own client settings.
 
 ```json
 {
   "mcpServers": {
     "vaspen": {
-      "command": "D:/path/to/vaspen-mcp.exe",
+      "command": "vaspen-mcp",
       "args": []
     }
   }
 }
 ```
 
-(For a source install, `"command": "vaspen-mcp"` usually suffices.)
+The server can manage structures and projects, prepare inputs and submit local runs. A connected live bridge operates on the application's current session. A standalone server owns its own session and jobs. Review the live bridge and `run_python` permissions in Preferences before connecting a client. See [manual section 19](docs/user-guide-en.md#19-mcp-server).
 
-## Project Structure
-
-```
-VASPen/
-├── pyproject.toml
-├── README.md
-├── DEVELOPMENT.md               # Developer documentation
-├── docs/
-│   ├── user-guide-en.md    # User manual (English)
-│   ├── user-guide-zh.md    # User manual (Chinese)
-│   └── reviews/            # Internal code-review reports
-├── vaspen/
-│   ├── main.py             # Entry point
-│   ├── ui/                 # PySide6 widgets
-│   │   ├── main_window.py
-│   │   ├── incar_editor.py
-│   │   ├── kpoints_editor.py
-│   │   ├── potcar_dialog.py
-│   │   ├── surface_dialog.py
-│   │   ├── settings_dialog.py
-│   │   └── viewport3d.py   # 3D viewport (Qt native OpenGL)
-│   ├── core/               # Business logic
-│   │   ├── structure.py
-│   │   ├── file_io.py
-│   │   ├── surface.py
-│   │   ├── builder.py
-│   │   └── vasp_input.py
-│   ├── resources/
-│   │   ├── i18n/           # Translation files (.ts/.qm)
-│   │   ├── templates/
-│   │   └── icons/
-│   ├── utils/
-│   │   ├── config.py
-│   │   └── logger.py
-│   ├── mcp_server/           # Headless MCP server for AI clients
-│   │   ├── server.py         # Tool surface over the core layer
-│   │   ├── session.py        # Current-structure session state
-│   │   └── main.py           # vaspen-mcp entry (stdio)
-├── tests/
-└── scripts/
-    └── build.py
-```
-
-## Development
+## Development and packaging
 
 ```bash
-# Install dev dependencies
-pip install -e ".[dev]"
-
-# Run tests
-pytest
-
-# Update translations (hand-edit vaspen_zh.ts, then sync + compile)
+python -m pip install -e ".[dev,mcp,deploy]"
+python -m pytest -q
 python scripts/sync_en_ts.py
-pyside6-lrelease vaspen/resources/i18n/*.ts
-
-# Build Windows executable
-python scripts/build.py
+pyside6-lrelease vaspen/resources/i18n/vaspen_zh.ts vaspen/resources/i18n/vaspen_en.ts
+python scripts/build.py --with-mcp
 ```
 
-### Release hygiene
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the application architecture, test conventions and release checklist. Build Windows packages from a Git checkout. The builder verifies runtime assets, takes public examples from committed files and compiles the Markdown guides into offline HTML.
 
-Releases must contain **no personal data**: the build bundles only
-git-TRACKED files (local/untracked demo structures can never ship),
-and personal example files are gitignored. Before publishing, audit
-the zip and the pending git history for personal filenames, paths or
-project names — see DEVELOPMENT.md §7.16 for the full policy.
-
-## Roadmap
-
-- [x] Project skeleton & DEVELOPMENT.md
-- [x] Core modules (structure, file I/O, VASP input generation)
-- [x] Main window with menus, toolbars, status bar
-- [x] INCAR/KPOINTS/POTCAR editor dialogs
-- [x] Surface/slab cutting
-- [x] i18n infrastructure (en/zh, live switching)
-- [x] 3D viewport (Qt native OpenGL ball-and-stick rendering)
-- [x] Structure tree panel (atom list, cell parameters, selection sync)
-- [x] Structure editing (add/delete atoms, position editing, undo/redo)
-- [x] Test suite (unit + UI smoke tests)
-- [x] Welcome page with recent files
-- [x] QSS theming
-- [x] PyInstaller Windows build (version resource, bundled docs, release zip, smoke test)
-- [x] User documentation (bilingual en/zh user guides)
-- [x] MCP server for AI clients (headless stdio, 23 tools)
-- [ ] SSH remote server connection + job submission (future)
-- [ ] Post-processing (band structure / DOS plotting)
-- [ ] Plugin system
+Keep calculation projects, logs, personal configuration and pseudopotentials outside the repository. Use public or synthetic structures for issue reports and documentation screenshots. Review the archive and commit history before publishing.
 
 ## License
 
-VASPen is free and open source, released under the [MIT License](LICENSE).
-
-## Acknowledgments
-
-Structure I/O is powered by [ASE](https://wiki.fysik.dtu.dk/ase/) and [pymatgen](https://pymatgen.org/); high-symmetry k-path generation uses [spglib](https://spglib.readthedocs.io/).
+VASPen is released under the [MIT License](LICENSE). The application uses PySide6, Qt OpenGL, ASE, pymatgen, spglib, NumPy and SciPy. Their respective licenses apply.

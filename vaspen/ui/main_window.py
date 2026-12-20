@@ -6,23 +6,29 @@ editor panels) are docked or centrally embedded here.
 
 from __future__ import annotations
 
+import sys
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
 
-from PySide6.QtCore import Qt, QSettings, QEvent, QTranslator
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QDragEnterEvent, QDropEvent
+from PySide6.QtCore import Qt, QObject, QSettings, QEvent, QSize, QTimer, QTranslator, QUrl, Signal
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDockWidget,
     QFileDialog,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
     QMenu,
     QMenuBar,
     QMessageBox,
+    QPushButton,
+    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QStatusBar,
@@ -35,14 +41,17 @@ from PySide6.QtWidgets import (
 from vaspen import __version__
 from vaspen.core.structure import StructureModel
 from vaspen.core.file_io import PERIODIC_FORMATS, FileIO, resolve_format
+from vaspen.core.input_files import active_run_for, write_inputs
 from vaspen.core.project import MANIFEST_NAME, Project
-from vaspen.core.runner import JobManager
-import time
+from vaspen.core.runner import JobManager, STDOUT_NAME, launch_run
 from vaspen.mcp_server import tools as mcp_tools
-from vaspen.ui.bridge_server import BridgeServer
+from vaspen.ui.bridge_server import BridgeServer, LiveProjectRef
 from vaspen.ui.file_watch import FileChangeMonitor
 from vaspen.ui.single_instance import SingleInstanceServer
 from vaspen.ui.generate_all_dialog import GenerateAllDialog
+from vaspen.ui.icons import bind_icon, refresh_icons
+from vaspen.ui.job_panel import JobPanel, elapsed_text
+from vaspen.ui.local_run_dialog import LocalRunDialog
 from vaspen.ui.menu_button import MenuButton
 from vaspen.ui.project_panel import ProjectPanel
 from vaspen.ui.structure_tree import StructureTreePanel
@@ -72,7 +81,8 @@ def _sanitize_filename(name: str) -> str:
 class MainWindow(QMainWindow):
     """Top-level application window."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, instance_server: SingleInstanceServer | None = None,
+                 translator: QTranslator | None = None) -> None:
         super().__init__()
         self._config = AppConfig()
         self._structure = StructureModel()
@@ -97,12 +107,14 @@ class MainWindow(QMainWindow):
         self._reload_keep_camera = False
 
         # Translator — owned by the window so the language can switch live
-        self._translator = QTranslator(self)
-        i18n_dir = Path(__file__).parent.parent / "resources" / "i18n"
-        qm_path = i18n_dir / f"vaspen_{self._config.language}.qm"
-        if qm_path.exists():
-            self._translator.load(str(qm_path))
-        QApplication.instance().installTranslator(self._translator)
+        if translator is None:
+            translator = QTranslator(self)
+            i18n_dir = Path(__file__).parent.parent / "resources" / "i18n"
+            if translator.load(str(i18n_dir / f"vaspen_{self._config.language}.qm")):
+                QApplication.instance().installTranslator(translator)
+        else:
+            translator.setParent(self)
+        self._translator = translator
 
         # Window properties
         self.setWindowTitle(self.tr("VASPen"))
@@ -127,10 +139,18 @@ class MainWindow(QMainWindow):
         self._create_dock_widgets()
         self._add_dock_toggle_actions()
         self._connect_signals()
-        self._update_welcome_visibility()
         self._setup_local_execution()
         self._restore_window_state()
-        self._setup_single_instance()
+        self._dock_jobs.hide()  # the process list is scoped to this session
+        self._parked_docks = None
+        self._first_workspace = True
+        self._update_welcome_visibility()
+        if instance_server is None:
+            self._setup_single_instance()
+        else:
+            self._single_instance = instance_server
+            instance_server.setParent(self)
+            instance_server.open_requested.connect(self._on_second_instance_open)
         self._start_live_bridge()
 
     # ------------------------------------------------------------------
@@ -262,9 +282,13 @@ class MainWindow(QMainWindow):
         self.act_gen_potcar = QAction(self.tr("Generate &POTCAR..."), self)
         self.act_gen_potcar.triggered.connect(self._on_generate_potcar)
 
-        self.act_gen_all = QAction(self.tr("Generate &All Input Files..."), self)
-        self.act_gen_all.setStatusTip(self.tr("Generate INCAR, KPOINTS, POSCAR, POTCAR at once"))
+        self.act_gen_all = QAction(self.tr("&New Calculation…"), self)
+        self.act_gen_all.setStatusTip(self.tr("Create a project run or export VASP input files"))
         self.act_gen_all.triggered.connect(self._on_generate_all)
+        self.act_run_local = QAction(self.tr("Run Locally…"), self)
+        self.act_run_local.setEnabled(False)
+        self.act_run_local.triggered.connect(
+            lambda: self._on_run_local(self._project_panel.selected_run()))
 
         # ── Tools ──
         self.act_surface = QAction(self.tr("&Cleave Surface..."), self)
@@ -382,6 +406,9 @@ class MainWindow(QMainWindow):
             self._bond_order_actions[order] = act
 
         # ── Help ──
+        self.act_guide = QAction(self.tr("&User Guide"), self)
+        self.act_guide.setShortcut(QKeySequence.HelpContents)
+        self.act_guide.triggered.connect(self._on_user_guide)
         self.act_about = QAction(self.tr("&About VASPen"), self)
         self.act_about.triggered.connect(self._on_about)
 
@@ -456,11 +483,12 @@ class MainWindow(QMainWindow):
 
         # Calculate
         self._menu_calc = mb.addMenu(self.tr("&Calculate"))
+        self._menu_calc.addAction(self.act_gen_all)
+        self._menu_calc.addAction(self.act_run_local)
+        self._menu_calc.addSeparator()
         self._menu_calc.addAction(self.act_gen_incar)
         self._menu_calc.addAction(self.act_gen_kpoints)
         self._menu_calc.addAction(self.act_gen_potcar)
-        self._menu_calc.addSeparator()
-        self._menu_calc.addAction(self.act_gen_all)
 
         # Tools
         self._menu_tools = mb.addMenu(self.tr("&Tools"))
@@ -474,6 +502,8 @@ class MainWindow(QMainWindow):
 
         # Help
         self._menu_help = mb.addMenu(self.tr("&Help"))
+        self._menu_help.addAction(self.act_guide)
+        self._menu_help.addSeparator()
         self._menu_help.addAction(self.act_about)
         self._menu_help.addAction(self.act_about_qt)
 
@@ -482,19 +512,50 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _create_toolbar(self) -> None:
+        for action, name in (
+            (self.act_new, "new"), (self.act_open, "open"), (self.act_save, "save"),
+            (self.act_new_project, "new-project"), (self.act_open_project, "project"),
+            (self.act_surface, "surface"), (self.act_supercell, "supercell"),
+            (self.act_reset_view, "fit"), (self.act_preferences, "preferences"),
+            (self.act_undo, "undo"), (self.act_redo, "redo"),
+            (self.act_freeze, "lock"), (self.act_unfreeze, "unlock"),
+            (self.act_detect_bonds, "detect"), (self.act_export_poscar, "export"),
+            (self.act_guide, "text"),
+        ):
+            bind_icon(action, name)
+        bind_icon(self.act_gen_all, "task", "accent")
+        bind_icon(self.act_run_local, "play", "positive")
+        for mode, symbol in (
+            (ToolMode.SELECT, "select"), (ToolMode.ADD_ATOM, "add"),
+            (ToolMode.MOVE_ATOM, "move"), (ToolMode.ROTATE, "rotate"),
+            (ToolMode.DELETE, "delete"), (ToolMode.CREATE_BOND, "bond"),
+            (ToolMode.MEASURE_DISTANCE, "distance"),
+            (ToolMode.MEASURE_ANGLE, "angle"), (ToolMode.MEASURE_TORSION, "dihedral"),
+        ):
+            bind_icon(self._mode_actions[mode], symbol)
+
         self._toolbar = QToolBar(self.tr("Main Toolbar"), self)
         self._toolbar.setObjectName("main_toolbar")
         self._toolbar.setMovable(False)
+        self._toolbar.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self._toolbar.setIconSize(QSize(19, 19))
         self._toolbar.addAction(self.act_new)
         self._toolbar.addAction(self.act_open)
         self._toolbar.addAction(self.act_save)
         self._toolbar.addSeparator()
         self._toolbar.addAction(self.act_gen_all)
+        self._toolbar.widgetForAction(self.act_gen_all).setObjectName("newCalculation")
+        self._toolbar.addAction(self.act_run_local)
         self._toolbar.addSeparator()
         self._toolbar.addAction(self.act_surface)
         self._toolbar.addAction(self.act_supercell)
         self._toolbar.addSeparator()
         self._toolbar.addAction(self.act_reset_view)
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self._toolbar.addWidget(space)
+        self._toolbar.addAction(self.act_preferences)
+        self._toolbar.widgetForAction(self.act_preferences).setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.addToolBar(self._toolbar)
 
     def _create_edit_toolbar(self) -> None:
@@ -516,7 +577,7 @@ class MainWindow(QMainWindow):
         # the window's minimum width wrapped ~20 buttons into a
         # ~330px block and pinned the window's minimum height above
         # what short screens offer — vertical resize was stuck.
-        flow = FlowLayout(container, margin=0, h_spacing=2, v_spacing=2,
+        flow = FlowLayout(container, margin=4, h_spacing=2, v_spacing=2,
                           max_rows=2)
         self._edit_buttons: list[QToolButton] = []
 
@@ -524,7 +585,10 @@ class MainWindow(QMainWindow):
             btn = QToolButton(container)
             btn.setDefaultAction(act)
             btn.setAutoRaise(True)
-            btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+            btn.setIconSize(QSize(18, 18))
+            btn.setFixedSize(30, 30)
+            btn.setAccessibleName(act.iconText())
             self._edit_buttons.append(btn)
             flow.addWidget(btn)
 
@@ -543,21 +607,26 @@ class MainWindow(QMainWindow):
                 # View button): a QComboBox popup glitched in the flow
                 # toolbar (appeared to expand multiple times).
                 self._element_label = QLabel(self.tr("Element:"))
-                flow.addWidget(self._element_label)
+                picker = QWidget(container)
+                row = QHBoxLayout(picker)
+                row.setContentsMargins(3, 0, 5, 0)
+                row.setSpacing(2)
+                row.addWidget(self._element_label)
                 self._element_btn = MenuButton(self)
                 self._element_btn.addItems(
                     ("C", "H", "O", "N", "S", "P", "F", "Cl", "Si"))
                 self._element_btn.currentIndexChanged.connect(
                     self._on_element_shortlist_changed)
-                flow.addWidget(self._element_btn)
+                row.addWidget(self._element_btn)
                 # Ellipsis button — opens the periodic table for any
                 # element outside the shortlist
                 self._element_more_btn = QToolButton(self)
-                self._element_more_btn.setText("…")
+                bind_icon(self._element_more_btn, "table")
                 self._element_more_btn.setToolTip(self.tr(
                     "Pick any element from the periodic table"))
                 self._element_more_btn.clicked.connect(self._on_pick_element)
-                flow.addWidget(self._element_more_btn)
+                row.addWidget(self._element_more_btn)
+                flow.addWidget(picker)
                 self._current_element = "C"
                 self._set_current_element("C")
         add_action(self.act_freeze)
@@ -578,6 +647,8 @@ class MainWindow(QMainWindow):
 
         self._view_dir_btn = QToolButton(self)
         self._view_dir_btn.setText(self.tr("View"))
+        bind_icon(self._view_dir_btn, "cell")
+        self._view_dir_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self._view_dir_btn.setToolTip(self.tr("Align the camera with a world axis"))
         self._view_dir_btn.setPopupMode(QToolButton.InstantPopup)
         self._view_dir_menu = QMenu(self)
@@ -611,16 +682,9 @@ class MainWindow(QMainWindow):
         # The flow caps at 2 rows (resize fix); rows beyond the cap
         # would CLIP buttons out of view, so the container must never
         # be narrower than the best two-row split of the buttons.
-        widths = sorted(
-            (btn.sizeHint().width() for btn in self._edit_buttons),
-            reverse=True)
-        rows = [0, 0]
-        for w in widths:
-            i = 1 if rows[1] < rows[0] else 0
-            rows[i] += w + 2  # +h_spacing
-        container.setMinimumWidth(max(rows) + 8)
         self._edit_toolbar = container
         self._central_layout.insertWidget(0, container)
+        self._size_edit_tools()
 
         # Display style wiring (the viewport exists at this point).
         # Initial check states come from the (persisted) viewport
@@ -636,6 +700,22 @@ class MainWindow(QMainWindow):
         self.act_show_cell.setChecked(rs.show_cell)
         self.act_show_labels.toggled.connect(self._viewport.set_show_labels)
         self.act_show_labels.setChecked(rs.show_labels)
+
+    def _size_edit_tools(self) -> None:
+        # Keep the element controls together and account for their full
+        # width when finding a two-row split, including after translation.
+        flow = self._edit_toolbar.layout()
+        widths = [flow.itemAt(i).widget().sizeHint().width() + 2
+                  for i in range(flow.count())]
+        for i in range(flow.count()):
+            control = flow.itemAt(i).widget()
+            if control in self._edit_buttons:
+                widths[i] = control.width() + 2
+                action = control.defaultAction()
+                control.setAccessibleName(action.iconText())
+                control.setToolTip(action.iconText() + "\n" + action.statusTip())
+        split = min(max(sum(widths[:i]), sum(widths[i:])) for i in range(len(widths)))
+        self._edit_toolbar.setMinimumWidth(split + 12)
 
     def _set_view_direction(self, azimuth: float, elevation: float,
                             up: tuple[float, float, float] | None = None) -> None:
@@ -695,12 +775,15 @@ class MainWindow(QMainWindow):
         sb: QStatusBar = self.statusBar()
 
         self._status_label = QLabel(self.tr("Ready"))
+        self._status_label.setTextFormat(Qt.PlainText)
+        self._status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         sb.addWidget(self._status_label, 1)
 
         self._atom_count_label = QLabel("")
         sb.addPermanentWidget(self._atom_count_label)
 
         self._cell_label = QLabel("")
+        self._cell_label.setContentsMargins(8, 0, 4, 0)
         sb.addPermanentWidget(self._cell_label)
 
     # ------------------------------------------------------------------
@@ -736,8 +819,34 @@ class MainWindow(QMainWindow):
         otherwise. Called on load, on every structural change (all
         atoms can be deleted) and after New (the only path back to an
         empty model — it emits no signal)."""
-        self._central_stack.setCurrentIndex(
-            0 if self._structure.n_atoms == 0 else 1)
+        self._show_workspace(self._structure.n_atoms > 0)
+
+    def _show_workspace(self, editing: bool) -> None:
+        """Hide inapplicable editing controls on Home without saving them as closed."""
+        self._central_stack.setCurrentIndex(1 if editing else 0)
+        self._edit_toolbar.setVisible(editing)
+        if not editing and self._parked_docks is None:
+            self._editor_layout = (self.saveState() if self.isVisible()
+                                   else self._config.window_state)
+            docks = [self._dock_structure, self._dock_measure, self._dock_props,
+                     self._toolbar]
+            if not self._project:
+                docks.append(self._dock_project)
+            self._parked_docks = [dock for dock in docks if not dock.isHidden()]
+            for dock in self._parked_docks:
+                dock.hide()
+        elif editing and self._parked_docks is not None:
+            for dock in self._parked_docks:
+                dock.show()
+            self._parked_docks = None
+            if self._first_workspace and not self._editor_layout:
+                self._first_workspace = False
+                self.resizeDocks([self._dock_structure, self._dock_props],
+                                 [305, 280], Qt.Horizontal)
+                self.resizeDocks([self._dock_structure, self._dock_project],
+                                 [330, 280], Qt.Vertical)
+                self.resizeDocks([self._dock_measure, self._dock_props],
+                                 [115, 465], Qt.Vertical)
 
     # ------------------------------------------------------------------
     # Dock Widgets
@@ -760,6 +869,14 @@ class MainWindow(QMainWindow):
         self._dock_project.setWidget(self._project_panel)
         self.addDockWidget(Qt.LeftDockWidgetArea, self._dock_project)
 
+        self._dock_jobs = QDockWidget(self.tr("Local Calculations"), self)
+        self._dock_jobs.setObjectName("dock_jobs")
+        self._dock_jobs.setAllowedAreas(Qt.BottomDockWidgetArea | Qt.TopDockWidgetArea)
+        self._job_panel = JobPanel()
+        self._dock_jobs.setWidget(self._job_panel)
+        self.addDockWidget(Qt.BottomDockWidgetArea, self._dock_jobs)
+        self._dock_jobs.hide()
+
         # Measurement dock (right side) — distance/angle/dihedral list
         from vaspen.ui.measurement import MeasurementManager, MeasurementPanel
 
@@ -778,16 +895,22 @@ class MainWindow(QMainWindow):
         self._dock_props.setObjectName("dock_props")
         self._dock_props.setAllowedAreas(Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea)
         self._atom_props = AtomPropertiesPanel(self._structure)
-        self._dock_props.setWidget(self._atom_props)
+        # The long properties form must not push the live log off-screen.
+        props_scroll = QScrollArea()
+        props_scroll.setWidgetResizable(True)
+        props_scroll.setFrameShape(QScrollArea.NoFrame)
+        props_scroll.setWidget(self._atom_props)
+        self._dock_props.setWidget(props_scroll)
         self.addDockWidget(Qt.RightDockWidgetArea, self._dock_props)
 
     def _add_dock_toggle_actions(self) -> None:
-        """View-menu checkables for the three docks (created after the
+        """View-menu checkables for the docks (created after the
         menu bar, so appended here). The docks are closable via their
         title-bar X — without these toggles a closed dock could never
         be re-opened."""
         self._menu_view.addSeparator()
-        for dock in (self._dock_structure, self._dock_measure, self._dock_props):
+        for dock in (self._dock_structure, self._dock_project, self._dock_jobs,
+                     self._dock_measure, self._dock_props):
             act = dock.toggleViewAction()
             act.setText(dock.windowTitle())
             self._menu_view.addAction(act)
@@ -820,6 +943,7 @@ class MainWindow(QMainWindow):
         self._welcome_page.open_requested.connect(self._on_welcome_open)
         self._welcome_page.browse_requested.connect(self._on_open)
         self._welcome_page.new_project_requested.connect(self._on_new_project)
+        self._welcome_page.new_run_requested.connect(self._on_generate_all)
         self._welcome_page.browse_project_requested.connect(
             self._on_open_project)
         self._welcome_page.open_project_requested.connect(
@@ -834,12 +958,16 @@ class MainWindow(QMainWindow):
             self._on_run_parameters)
         self._project_panel.run_local_requested.connect(
             self._on_run_local)
+        self._project_panel.new_run_requested.connect(self._on_generate_all)
         self._project_panel.stop_job_requested.connect(self._on_stop_job)
-        self._project_panel.set_job_running_predicate(
-            lambda run_id: self._job_manager.is_running(run_id))
-        self._project_panel.run_deleted.connect(
-            lambda run_id: self._set_status(
-                self.tr("Run deleted: {}").format(run_id)))
+        self._project_panel.set_job_running_predicate(self._is_project_job)
+        self._project_panel.run_selected.connect(
+            lambda rid: self.act_run_local.setEnabled(
+                bool(rid) and not self._is_project_job(rid)))
+        self._project_panel.show_job_requested.connect(self._show_jobs)
+        self._project_panel.run_deleted.connect(self._on_run_deleted)
+        self._job_panel.open_output.connect(self._on_open_text_file)
+        self._job_panel.stop_requested.connect(self._on_stop_job)
         self._project_panel.file_open_requested.connect(
             self._on_open_text_file)
         self._project_panel.add_current_structure_requested.connect(
@@ -885,7 +1013,7 @@ class MainWindow(QMainWindow):
         # New = an explicit empty SESSION: enter the viewport workspace
         # (the welcome page stays for a never-started state; it comes
         # back when the model is emptied again).
-        self._central_stack.setCurrentIndex(1)
+        self._show_workspace(True)
         self._update_status_bar()
         self._update_edit_actions()
         self._set_status(self.tr("New structure created."))
@@ -976,6 +1104,9 @@ class MainWindow(QMainWindow):
         MCP tool state)."""
         self._project = project
         self._project_panel.set_project(project)
+        self._dock_project.show()
+        if self._generate_dialog is not None:
+            self._generate_dialog.refresh_destination()
         self._config.add_recent_project(str(project.root))
         self._config.last_directory = str(project.root)
         self._update_recent_projects_menu()
@@ -993,11 +1124,14 @@ class MainWindow(QMainWindow):
         logger.info("Project closed: %s", self._project.root)
         self._project = None
         self._project_panel.set_project(None)
+        if self._parked_docks is not None:
+            self._dock_project.hide()
         self._sync_project_tools()
 
     def _on_open_text_file(self, path: str) -> None:
         from vaspen.ui.text_viewer import TextViewerDialog
-        dlg = TextViewerDialog(path, self)
+        follow = Path(path).name.upper() in (STDOUT_NAME.upper(), "OSZICAR", "OUTCAR")
+        dlg = TextViewerDialog(path, self, follow=follow)
         dlg.show()
 
     def _on_run_parameters(self, run_id: str) -> None:
@@ -1031,161 +1165,209 @@ class MainWindow(QMainWindow):
         if self._project is None:
             return
         self._project_panel.refresh()
+        self._dock_project.show()
+        self._project_panel.select_run(run_id)
         self._sync_project_tools()
         self._set_status(self.tr("Run created: {}").format(run_id))
 
     # -- local execution (§7.17) --------------------------------------
 
+    def _on_run_deleted(self, run_id: str) -> None:
+        if self._project:
+            self._job_panel.forget(self._project.root / "runs" / run_id)
+        self._set_status(self.tr("Run deleted: {}").format(run_id))
+
+    def _is_project_job(self, run_id: str) -> bool:
+        if not self._project or not run_id:
+            return False
+        return self._job_manager.is_running(
+            run_id, run_dir=self._project.run_dir(run_id))
+
     def _setup_local_execution(self) -> None:
-        """Install the GUI job manager into the MCP tools (bridge mode
-        executes tools in THIS process — AI-submitted jobs land here
-        too) and relay job completions onto the main thread."""
-        from PySide6.QtCore import QObject, Signal
-
-        window = self
-
+        """GUI and bridge launches share the same monitor and notifications."""
         class _Relay(QObject):
-            job_finished = Signal(str, int)
+            started = Signal(object)
+            finished = Signal(object, object)  # Windows exit codes may exceed int32
+            stop_result = Signal(object, object)
+
+        relay = self._job_relay = _Relay(self)
 
         class _GuiJobManager(JobManager):
-            def _on_job_finished(self, run_id: str, returncode: int):
-                # monitor thread -> queued signal -> main thread
-                relay.job_finished.emit(run_id, returncode)
+            def _on_job_started(self, info: dict) -> None:
+                relay.started.emit(info)
 
-        self._job_relay = _Relay()
-        self._job_relay.job_finished.connect(self._on_job_finished)
+            def _on_job_finished(self, info: dict, returncode: int) -> None:
+                relay.finished.emit(info, returncode)
+
+        relay.started.connect(self._on_job_started)
+        relay.finished.connect(self._on_job_finished)
+        relay.stop_result.connect(self._on_stop_result)
         self._job_manager = _GuiJobManager()
         mcp_tools.JOB_MANAGER = self._job_manager
-
-        # status-bar chip: live job count + Stop All, always visible
-        # while anything runs (a stopped task must never be a hunt)
-        from PySide6.QtWidgets import (QHBoxLayout,
-                                     QLabel, QPushButton,
-                                     QWidget)
-
-        chip = QWidget()
-        chip_row = QHBoxLayout(chip)
-        chip_row.setContentsMargins(6, 0, 0, 0)
-        self._jobs_label = QLabel("")
-        chip_row.addWidget(self._jobs_label)
-        stop_all = QPushButton(self.tr("Stop All"))
-        stop_all.clicked.connect(self._on_stop_all_jobs)
-        chip_row.addWidget(stop_all)
-        self.statusBar().addPermanentWidget(chip)
-        self._jobs_chip = chip
-        chip.hide()
-
-        from PySide6.QtCore import QTimer
+        self._stopping: set[int] = set()
+        self._close_after_stop = False
+        self._jobs_chip = QWidget()
+        row = QHBoxLayout(self._jobs_chip)
+        row.setContentsMargins(6, 0, 0, 0)
+        self._jobs_label = QPushButton()
+        self._jobs_label.setObjectName("showLocalJobs")
+        self._jobs_label.clicked.connect(self._show_active_job)
+        row.addWidget(self._jobs_label)
+        self._stop_all = QPushButton(self.tr("Stop All"))
+        self._stop_all.clicked.connect(self._on_stop_all_jobs)
+        row.addWidget(self._stop_all)
+        self.statusBar().addPermanentWidget(self._jobs_chip)
         self._jobs_timer = QTimer(self)
         self._jobs_timer.setInterval(1000)
         self._jobs_timer.timeout.connect(self._refresh_jobs_chip)
-        self._jobs_timer.start()
+        self._last_live_refresh = 0.0
         self._refresh_jobs_chip()
 
-    def _on_job_finished(self, run_id: str, returncode: int) -> None:
-        """A local job exited (any launcher: GUI menu or MCP submit)."""
+    def _show_jobs(self, run_id: str = "") -> None:
+        self._dock_jobs.show()
+        self._dock_jobs.raise_()
+        if run_id and self._project:
+            self._job_panel.select(self._project.run_dir(run_id))
+
+    def _show_active_job(self) -> None:
+        self._show_jobs()
+        jobs = self._job_manager.jobs()
+        if jobs:
+            self._job_panel.select(Path(jobs[0]["run_dir"]))
+
+    def _on_job_started(self, info: dict) -> None:
         self._project_panel.refresh()
-        outcome = ("done" if returncode == 0 else "failed")
-        self._set_status(self.tr("Run {}: {} (local VASP exited)")
-                         .format(run_id, outcome))
+        self._show_jobs()
+        self._job_panel.update_job(info, focus=True,
+                                   project_name=self._project.name if self._project else "")
+        self._refresh_jobs_chip()
+        self._set_status(self.tr("Started {} locally · PID {}")
+                         .format(info["run_id"], info["pid"]))
+
+    def _on_job_finished(self, info: dict, returncode: int) -> None:
+        """The monitor has finished writing the status to the launch project."""
+        self._project_panel.refresh()
+        self._job_panel.update_job({**info, "returncode": returncode})
+        self._refresh_jobs_chip()
+        if info.get("write_error"):
+            self._set_status(self.tr("Could not save the status of {}: {}")
+                             .format(info["run_id"], info["write_error"]))
+        elif info.get("stopped"):
+            self._set_status(self.tr("Stopped {}").format(info["run_id"]))
+        else:
+            self._set_status(self.tr("{} exited with code {}")
+                             .format(info["run_id"], returncode))
+        self._finish_pending_close()
 
     def _refresh_jobs_chip(self) -> None:
         jobs = self._job_manager.jobs()
-        if jobs:
-            self._jobs_label.setText(
-                self.tr("{} job(s) running").format(len(jobs)))
-            self._jobs_chip.show()
-            # live tree: a running calculation produces new files —
-            # refresh the panel on a slow beat (refresh preserves
-            # expansion/selection)
-            now = time.time()
-            if (now - getattr(self, "_last_live_refresh", 0.0) >= 2.0
-                    and self._project is not None):
-                self._last_live_refresh = now
-                self._project_panel.refresh()
-        else:
-            self._jobs_chip.hide()
+        self._jobs_chip.setVisible(bool(jobs))
+        if not jobs:
+            self._jobs_timer.stop()
+            return
+        if not self._jobs_timer.isActive():
+            self._jobs_timer.start()
+        caption = (self.tr("1 running · {}").format(elapsed_text(jobs[0]["elapsed_s"]))
+                   if len(jobs) == 1 else self.tr("{} running").format(len(jobs)))
+        self._jobs_label.setText(caption)
+        self._stop_all.setEnabled(any(job["pid"] not in self._stopping for job in jobs))
+        for job in jobs:
+            self._job_panel.update_job({**job, "stopping": job["pid"] in self._stopping})
+        now = time.monotonic()
+        if self._project and now - self._last_live_refresh >= 2.0:
+            self._last_live_refresh = now
+            self._project_panel.refresh_live({
+                job["run_id"] for job in jobs
+                if Path(job["run_dir"]).parent.parent == self._project.root})
 
     def _on_stop_job(self, run_id: str) -> None:
-        stopped, reason = self._job_manager.stop(run_id)
-        if stopped:
-            self._set_status(self.tr("Stopping run {}…").format(run_id))
-        else:
-            QMessageBox.warning(
+        jobs = [job for job in self._job_manager.jobs() if job["run_id"] == run_id]
+        if not jobs:
+            return
+        if QMessageBox.question(
                 self, self.tr("Stop Job"),
-                self.tr("Could not stop run {}: {}").format(
-                    run_id, reason))
-        self._refresh_jobs_chip()
+                self.tr("Stop {}? This ends the local calculation and keeps "
+                        "the files written so far.").format(run_id),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+            self._stop_jobs(jobs)
 
     def _on_stop_all_jobs(self) -> None:
-        failed = []
-        for job in self._job_manager.jobs():
-            stopped, _reason = self._job_manager.stop(job["run_id"])
-            if not stopped:
-                failed.append(job["run_id"])
-        if failed:
-            QMessageBox.warning(
+        jobs = self._job_manager.jobs()
+        if jobs and QMessageBox.question(
                 self, self.tr("Stop All"),
-                self.tr("Could not stop: {}").format(", ".join(failed)))
+                self.tr("Stop all {} local calculations across all projects?")
+                .format(len(jobs)), QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No) == QMessageBox.Yes:
+            self._stop_jobs(jobs)
+
+    def _stop_jobs(self, jobs: list[dict]) -> None:
+        """Process-tree termination can take seconds. Keep the event loop free."""
+        manager = self._job_manager
+        relay = self._job_relay
+
+        def stop(job):
+            try:
+                ok, reason = manager.stop(job["run_id"], pid=job["pid"])
+            except Exception as exc:
+                ok, reason = False, str(exc)
+            relay.stop_result.emit(job, None if ok else reason)
+
+        for job in jobs:
+            if job["pid"] not in self._stopping:
+                self._stopping.add(job["pid"])
+                threading.Thread(target=stop, args=(job,), daemon=True).start()
         self._refresh_jobs_chip()
+
+    def _on_stop_result(self, job: dict, reason: str | None) -> None:
+        self._stopping.discard(job["pid"])
+        if reason and any(j["pid"] == job["pid"] for j in self._job_manager.jobs()):
+            self._close_after_stop = False
+            QMessageBox.warning(
+                self, self.tr("Stop Job"),
+                self.tr("Could not stop run {}: {}").format(job["run_id"], reason))
+        self._refresh_jobs_chip()
+        self._finish_pending_close()
+
+    def _finish_pending_close(self) -> None:
+        if self._close_after_stop and not self._stopping:
+            # Successful stops can precede the monitor's final write-back.
+            if not self._job_manager.jobs():
+                self._close_after_stop = False
+                QTimer.singleShot(0, self.close)
 
     def _on_run_local(self, run_id: str) -> None:
-        """Launch the run's calculation with the local VASP."""
-        from vaspen.core.runner import build_command, finish_job
-
-        if self._project is None:
-            return
-        config = self._config
-        if not config.vasp_home:
-            QMessageBox.information(
-                self, self.tr("Run Locally"),
-                self.tr("No VASP installation configured — set it in "
-                        "Edit → Preferences (Local Execution)."))
-            return
         project = self._project
-        run_dir = project.run_dir(run_id)
-        if ((run_dir / "CONTCAR").exists()
-                or (run_dir / "OSZICAR").exists()):
-            reply = QMessageBox.question(
-                self, self.tr("Run Locally"),
-                self.tr("This run directory already contains "
-                        "calculation outputs — running again adds new "
-                        "output files. Continue?"))
-            if reply != QMessageBox.Yes:
-                return
-        try:
-            command = build_command(
-                config.vasp_home, config.vasp_executable,
-                config.vasp_nproc)
-        except (FileNotFoundError, ValueError) as exc:
-            QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
+        if project is None or not run_id:
             return
         if self._job_manager.is_running(run_id):
+            self._show_jobs()
             QMessageBox.warning(
                 self, self.tr("Run Locally"),
-                self.tr("This run already has a running local job."))
+                self.tr("A local job with this run ID is already running."))
             return
-        project.set_run_status(run_id, "running", source="executor")
-        self._project_panel.refresh()
+        if project.run_entry(run_id)["status"] == "running":
+            QMessageBox.warning(self, self.tr("Run Locally"), self.tr(
+                "This run is marked running in another session. Check that "
+                "VASP has exited, then right-click the run and use Set Status "
+                "before submitting again."))
+            return
+        dlg = LocalRunDialog(project, run_id, self._config, self)
         try:
-            info = self._job_manager.start(
-                run_id, run_dir, command, nproc=config.vasp_nproc,
-                on_exit=lambda rid, rc: finish_job(rid, rc, mcp_tools.PROJECT_REF))
-        except Exception as exc:
-            project.set_run_status(run_id, "inputs-ready",
-                                   source="executor")
+            if not dlg.exec() or self._project is not project:
+                return
+            launch_run(project, run_id, self._job_manager, dlg.command,
+                       dlg.nproc, LiveProjectRef(self))
+            self._config.vasp_home = dlg.vasp_home
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._project_panel.refresh()
             QMessageBox.critical(self, self.tr("Run Locally"), str(exc))
-            return
-        self._set_status(
-            self.tr("Run {} launched locally ({} × {}, PID {})…")
-            .format(run_id, info["nproc"], config.vasp_executable,
-                    info["pid"]))
-        self._refresh_jobs_chip()
+        finally:
+            dlg.deleteLater()
 
     def _on_run_status_change(self, run_id: str, status: str) -> None:
         if self._project is None:
             return
-        if self._job_manager.is_running(run_id):
+        if self._is_project_job(run_id):
             QMessageBox.warning(
                 self, self.tr("Set Status"),
                 self.tr("This run has a running local job — stop it "
@@ -1205,7 +1387,6 @@ class MainWindow(QMainWindow):
         call — open/close needs no rebind, only the initial install)."""
         if self._bridge is None:
             return
-        from vaspen.ui.bridge_server import LiveProjectRef
         mcp_tools.PROJECT_REF = LiveProjectRef(self)
 
     def _update_recent_projects_menu(self) -> None:
@@ -1327,6 +1508,14 @@ class MainWindow(QMainWindow):
         # also used by the cleave / re-box / symmetrize dialogs
         return confirm_disorder_loss(self, operation)
 
+    def _can_save_structure(self, path: str) -> bool:
+        active = active_run_for(Path(path), self._project, self._job_manager.jobs())
+        if active:
+            QMessageBox.warning(
+                self, self.tr("Inputs in use"),
+                self.tr("Run {} is active. Choose another folder.").format(active))
+        return not active
+
     def _on_save(self) -> None:
         """Save the current structure."""
         fp = self._structure.filepath
@@ -1336,6 +1525,8 @@ class MainWindow(QMainWindow):
                     return
                 if (resolve_format(fp) == "vasp"
                         and not self._confirm_disorder_poscar_save()):
+                    return
+                if not self._can_save_structure(fp):
                     return
                 self._structure.save(fp, direct=self._config.poscar_coords_direct)
                 self._sync_file_watcher()  # fresh baseline: our own write
@@ -1379,6 +1570,8 @@ class MainWindow(QMainWindow):
                     return
                 if (resolve_format(filepath) == "vasp"
                         and not self._confirm_disorder_poscar_save()):
+                    return
+                if not self._can_save_structure(filepath):
                     return
                 self._structure.save(filepath, direct=self._config.poscar_coords_direct)
                 self._config.add_recent_file(filepath)
@@ -1452,7 +1645,13 @@ class MainWindow(QMainWindow):
         self._set_status(self.tr("Reloaded from disk: {}").format(path))
 
     def _on_export_poscar(self) -> None:
-        """Export current structure as a POSCAR file."""
+        """Export a copy without changing the source path or its dirty flag."""
+        from vaspen.core.vasp_input import generate_poscar
+
+        if self._generate_dialog and not self._generate_dialog._poscar_panel.neb_mode:
+            self._generate_dialog.select_input("POSCAR")
+            self._generate_dialog._save_single()
+            return
         filepath, _ = QFileDialog.getSaveFileName(
             self,
             self.tr("Export as POSCAR"),
@@ -1465,8 +1664,11 @@ class MainWindow(QMainWindow):
                     return
                 if not self._confirm_disorder_poscar_save():
                     return
-                self._structure.save(filepath, fmt="vasp",
-                                     direct=self._config.poscar_coords_direct)
+                if not self._can_save_structure(filepath):
+                    return
+                path = Path(filepath)
+                content = generate_poscar(self._structure, self._config.poscar_coords_direct)
+                write_inputs(path.parent, {path.name: content})
                 self._set_status(self.tr("Exported POSCAR: {}").format(filepath))
             except Exception as e:
                 QMessageBox.critical(self, self.tr("Export Failed"), str(e))
@@ -1476,32 +1678,46 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _on_generate_incar(self) -> None:
+        if self._generate_dialog or self._structure.is_periodic:
+            self._on_generate_all(file_tab="INCAR")
+            return
         from vaspen.ui.incar_editor import IncarEditorDialog
         dlg = IncarEditorDialog(self._structure, self)
         dlg.exec()
 
     def _on_generate_kpoints(self) -> None:
+        if self._generate_dialog or self._structure.is_periodic:
+            self._on_generate_all(file_tab="KPOINTS")
+            return
         from vaspen.ui.kpoints_editor import KpointsEditorDialog
         dlg = KpointsEditorDialog(self._structure, self)
         dlg.exec()
 
     def _on_generate_potcar(self) -> None:
+        if self._generate_dialog or self._structure.is_periodic:
+            self._on_generate_all(file_tab="POTCAR")
+            return
         from vaspen.ui.potcar_dialog import PotcarDialog
         dlg = PotcarDialog(self._structure, self)
         dlg.exec()
 
-    def _on_generate_all(self) -> None:
+    def _on_generate_all(self, *, file_tab: str | None = None) -> None:
+        if self._generate_dialog is not None:
+            if file_tab:
+                self._generate_dialog.select_input(file_tab)
+            self._generate_dialog.raise_()
+            self._generate_dialog.activateWindow()
+            return
+        if not self._structure.n_atoms:
+            self._on_open()
+            if not self._structure.n_atoms:
+                return
         # VASP input files require a periodic structure (POSCAR lattice +
         # KPOINTS mesh); offer the wrap dialog for molecules first.
         if not self._ensure_periodic_for("vasp"):
             return
         # POSCAR cannot carry fractional occupancy — confirm first.
         if not self._confirm_disorder_poscar_save():
-            return
-
-        if self._generate_dialog is not None:
-            self._generate_dialog.raise_()
-            self._generate_dialog.activateWindow()
             return
 
         # Non-modal (same pattern as the surface dialog): a modal dialog
@@ -1514,6 +1730,7 @@ class MainWindow(QMainWindow):
                 preview_callback=self._preview_image_atoms,
                 default_task=self._config.default_calc_type,
                 project_provider=lambda: self._project,
+                job_provider=self._job_manager.jobs,
             )
         except Exception as e:
             # The dialog must never fail silently (e.g. a molecule that
@@ -1524,6 +1741,12 @@ class MainWindow(QMainWindow):
             return
         dlg.finished.connect(lambda _result: self._on_generate_dialog_finished(dlg))
         dlg.run_created.connect(self._on_project_run_created)
+        dlg.run_local_requested.connect(self._on_run_local)
+        dlg.new_project_requested.connect(self._on_new_project)
+        dlg.open_project_requested.connect(self._on_open_project)
+        dlg.save_structure_requested.connect(self._on_save_as)
+        if file_tab:
+            dlg.select_input(file_tab)
         self._generate_dialog = dlg
         self._set_preview_editing_enabled(False)
         self._viewport.cancel_active_tool()
@@ -1852,11 +2075,13 @@ class MainWindow(QMainWindow):
 
     def _on_preferences(self) -> None:
         from vaspen.ui.settings_dialog import SettingsDialog
+        before = self._config.language
         dlg = SettingsDialog(self)
         dlg.exec()
         # Apply any language change immediately (no restart needed);
         # _switch_language is a no-op when the language is unchanged.
-        self._switch_language(self._config.language)
+        if self._config.language != before:
+            self._switch_language(self._config.language, force=True)
         # Same for the theme: live switch, no-op when unchanged.
         self._apply_theme(self._config.theme)
 
@@ -1866,6 +2091,12 @@ class MainWindow(QMainWindow):
         if name == theme.current_theme():
             return
         theme.apply_theme(QApplication.instance(), name)
+        refresh_icons(self)
+        self._project_panel.refresh()
+        self._job_panel.refresh_icons()
+        self._update_recent_ui()
+        self._welcome_page.set_recent_projects(self._config.recent_projects)
+        self._size_edit_tools()
         self._sync_background_to_theme(name)
         self._structure_tree.refresh()  # element-symbol column colors
 
@@ -1963,8 +2194,9 @@ class MainWindow(QMainWindow):
         self.act_gen_incar.setText(self.tr("Generate &INCAR..."))
         self.act_gen_kpoints.setText(self.tr("Generate &KPOINTS..."))
         self.act_gen_potcar.setText(self.tr("Generate &POTCAR..."))
-        self.act_gen_all.setText(self.tr("Generate &All Input Files..."))
-        self.act_gen_all.setStatusTip(self.tr("Generate INCAR, KPOINTS, POSCAR, POTCAR at once"))
+        self.act_gen_all.setText(self.tr("&New Calculation…"))
+        self.act_run_local.setText(self.tr("Run Locally…"))
+        self.act_gen_all.setStatusTip(self.tr("Create a project run or export VASP input files"))
         self.act_surface.setText(self.tr("&Cleave Surface..."))
         self.act_surface.setStatusTip(self.tr("Cleave a surface/slab from the current structure"))
         self.act_supercell.setText(self.tr("&Supercell..."))
@@ -1983,6 +2215,7 @@ class MainWindow(QMainWindow):
         self.act_symmetry.setStatusTip(
             self.tr("Analyze the space group and symmetrize the structure"))
         self.act_about.setText(self.tr("&About VASPen"))
+        self.act_guide.setText(self.tr("&User Guide"))
         self.act_about_qt.setText(self.tr("About &Qt"))
 
         # Menus
@@ -2001,11 +2234,16 @@ class MainWindow(QMainWindow):
         self._toolbar.setWindowTitle(self.tr("Main Toolbar"))
         self._edit_toolbar.setWindowTitle(self.tr("Edit Toolbar"))
         self._dock_structure.setWindowTitle(self.tr("Structure"))
+        self._dock_project.setWindowTitle(self.tr("Project"))
+        self._dock_jobs.setWindowTitle(self.tr("Local Calculations"))
+        self._stop_all.setText(self.tr("Stop All"))
+        self._refresh_jobs_chip()
         self._dock_measure.setWindowTitle(self.tr("Measurements"))
         self._dock_props.setWindowTitle(self.tr("Properties"))
         # toggleViewAction texts do NOT follow windowTitle changes —
         # re-sync them for the live language switch.
-        for dock in (self._dock_structure, self._dock_measure, self._dock_props):
+        for dock in (self._dock_structure, self._dock_project, self._dock_jobs,
+                     self._dock_measure, self._dock_props):
             dock.toggleViewAction().setText(dock.windowTitle())
         self._status_label.setText(self.tr("Ready"))
         for mode, (text, tip) in {
@@ -2037,13 +2275,14 @@ class MainWindow(QMainWindow):
             "Pick any element from the periodic table"))
         self._view_dir_btn.setText(self.tr("View"))
         self._view_dir_btn.setToolTip(self.tr("Align the camera with a world axis"))
+        self._size_edit_tools()
         self._update_recent_ui()
         if self._structure.n_atoms > 0:
             self._update_status_bar()
 
-    def _switch_language(self, lang: str) -> None:
+    def _switch_language(self, lang: str, *, force: bool = False) -> None:
         """Switch the UI language immediately — no restart needed."""
-        if lang == self._config.language:
+        if lang == self._config.language and not force:
             return
         self._config.language = lang
         app = QApplication.instance()
@@ -2066,6 +2305,20 @@ class MainWindow(QMainWindow):
     # Help
     # ------------------------------------------------------------------
 
+    def _on_user_guide(self) -> None:
+        """Open the bundled, local guide for the current interface language."""
+        if getattr(sys, "frozen", False) or "__compiled__" in globals():
+            directory = Path(sys.executable).parent / "docs"
+        else:
+            directory = Path(__file__).resolve().parents[2] / "docs"
+        lang = self._config.language
+        for ext in ("html", "md"):
+            guide = directory / f"user-guide-{lang}.{ext}"
+            if guide.is_file() and QDesktopServices.openUrl(QUrl.fromLocalFile(str(guide))):
+                return
+        QMessageBox.information(self, self.tr("&User Guide").replace("&", ""),
+                                self.tr("Open the user guide in the docs folder."))
+
     def _on_about(self) -> None:
         # NOTE: .arg() is Qt-C++ syntax — Python strings format with
         # str.format; the old .arg() call raised AttributeError in the
@@ -2077,6 +2330,7 @@ class MainWindow(QMainWindow):
                 "<h2>VASPen v{}</h2>"
                 "<p>A cross-platform GUI for VASP first-principles "
                 "calculations.</p>"
+                "<p>Developer: Hare80</p>"
                 "<p><b>Built with:</b> PySide6, ASE, pymatgen, "
                 "Qt native OpenGL</p>"
                 "<p>Free and open source (MIT License).</p>"
@@ -2111,27 +2365,34 @@ class MainWindow(QMainWindow):
             self.restoreState(state)
 
     def closeEvent(self, event) -> None:
-        jobs = self._job_manager.jobs() if hasattr(self, "_job_manager")             else []
+        jobs = self._job_manager.jobs()
         if jobs:
             choice = self._ask_close_with_jobs(len(jobs))
             if choice == "stop":
-                failed = [job["run_id"] for job in jobs
-                          if not self._job_manager.stop(job["run_id"])[0]]
-                if failed:
-                    QMessageBox.warning(
-                        self, self.tr("Local Jobs Running"),
-                        self.tr("Could not stop: {} — they keep "
-                                "running.").format(", ".join(failed)))
-                deadline = time.time() + 10  # let monitors drain
-                while (self._job_manager.jobs()
-                       and time.time() < deadline):
-                    QApplication.processEvents()
-                    time.sleep(0.1)
-            elif choice == "cancel":
+                event.ignore()
+                self._close_after_stop = True
+                self._stop_jobs(jobs)
+                return
+            if choice == "cancel":
+                self._close_after_stop = False
                 event.ignore()
                 return
-            # "keep": documented affinity — jobs finish on their own
-        mcp_tools.JOB_MANAGER = JobManager()
+            # "keep": the launcher may exit before status write-back.
+        self._jobs_timer.stop()
+        if mcp_tools.JOB_MANAGER is self._job_manager:
+            mcp_tools.JOB_MANAGER = JobManager()
+        if self._bridge is not None:
+            self._bridge.stop()
+            self._bridge = None
+        if self._single_instance is not None:
+            self._single_instance.stop()
+        self._config.window_geometry = self.saveGeometry()
+        if self._parked_docks is None:
+            self._config.window_state = self.saveState()
+        elif self._editor_layout:
+            self._config.window_state = self._editor_layout
+        self._config.sync()
+        super().closeEvent(event)
 
     def _ask_close_with_jobs(self, count: int) -> str:
         """'stop' | 'keep' | 'cancel' — closing must never silently
@@ -2156,14 +2417,6 @@ class MainWindow(QMainWindow):
         if clicked is keep_btn:
             return "keep"
         return "cancel"
-        if self._bridge is not None:
-            self._bridge.stop()
-        if self._single_instance is not None:
-            self._single_instance.stop()
-        self._config.window_geometry = self.saveGeometry()
-        self._config.window_state = self.saveState()
-        self._config.sync()
-        super().closeEvent(event)
 
     def _setup_single_instance(self) -> None:
         """Host the named-pipe server for second-launch handoffs
@@ -2614,4 +2867,5 @@ class MainWindow(QMainWindow):
 
     def _set_status(self, message: str) -> None:
         self._status_label.setText(message)
+        self._status_label.setToolTip(message)
         logger.debug(message)

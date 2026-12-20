@@ -39,6 +39,7 @@ from vaspen.core.vasp_input import (
 )
 from vaspen.ui.menu_button import MenuButton
 from vaspen.utils.config import AppConfig
+from vaspen.utils.theme import input_font
 
 
 class PotcarPanel(QWidget):
@@ -73,6 +74,7 @@ class PotcarPanel(QWidget):
         self._library_label = QLabel(self.tr("POTCAR Library:"))
         path_row.addWidget(self._library_label)
         self._path_edit = QLineEdit(self._config.potcar_library_path)
+        self._path_edit.editingFinished.connect(self._library_changed)
         self._path_edit.setPlaceholderText(
             self.tr("Path to pseudopotential library root (e.g. /path/to/potcar)")
         )
@@ -98,7 +100,7 @@ class PotcarPanel(QWidget):
         layout.addWidget(self._preview_label)
         self._preview = QTextEdit()
         self._preview.setReadOnly(True)
-        self._preview.setFontFamily("Consolas, monospace")
+        self._preview.setFont(input_font())
         self._preview.setMaximumHeight(200)
         layout.addWidget(self._preview, 1)
 
@@ -140,6 +142,11 @@ class PotcarPanel(QWidget):
         run provenance cards created by the Generate All dialog."""
         return self._functional_combo.currentText()
 
+    def selected_variants(self) -> dict[str, str]:
+        """Use actual dataset names, independent of the current UI language."""
+        return {el: combo._variant_by_label[combo.currentText()]
+                for el, combo in self._element_combos.items()}
+
     def generate_content(self) -> str:
         """Concatenate POTCAR text from the current selections.
 
@@ -158,19 +165,12 @@ class PotcarPanel(QWidget):
         contents: list[str] = []
         self._paths_used = []
 
-        for el, combo in self._element_combos.items():
-            variant = getattr(combo, "_variant_by_label", {}).get(
-                combo.currentText(), combo.currentText())
+        for el, variant in self.selected_variants().items():
             potcar_path = potcar_dir / variant / "POTCAR"
-            if not potcar_path.exists():
-                # Fallback: try element name
-                potcar_path = potcar_dir / el / "POTCAR"
-            if not potcar_path.exists():
+            if not potcar_path.is_file():
                 raise FileNotFoundError(
-                    f"POTCAR for {el} not found.\n"
-                    f"Tried: {potcar_dir / variant / 'POTCAR'}\n"
-                    f"       {potcar_dir / el / 'POTCAR'}"
-                )
+                    self.tr("Missing POTCAR for {}. Check the selected dataset {}.")
+                    .format(el, variant))
             with open(potcar_path, "r") as f:
                 contents.append(f.read())
             self._paths_used.append(str(potcar_path))
@@ -179,6 +179,7 @@ class PotcarPanel(QWidget):
 
     def _on_generate_clicked(self) -> None:
         """Generate-preview button: concatenate or explain why not."""
+        self._potcar_content = ""
         library = self._path_edit.text()
         if not library:
             QMessageBox.warning(
@@ -196,10 +197,9 @@ class PotcarPanel(QWidget):
             return
         # Regenerate from scratch — a failed run must not leave a stale
         # concatenation from an earlier selection behind.
-        self._potcar_content = ""
         try:
             self._potcar_content = self.generate_content()
-        except FileNotFoundError as e:
+        except (OSError, UnicodeError) as e:
             QMessageBox.critical(self, self.tr("POTCAR Not Found"), str(e))
             return
         self._preview.setPlainText(
@@ -222,9 +222,15 @@ class PotcarPanel(QWidget):
         if directory:
             self._path_edit.setText(directory)
             self._config.potcar_library_path = directory
+            self._library_changed()
+
+    def _library_changed(self) -> None:
+        if self._path_edit.text() != self._listed_library:
+            self._refresh_elements()
 
     def _refresh_elements(self) -> None:
         """Rebuild element combo boxes from current structure."""
+        self._listed_library = self._path_edit.text()
         # Clear
         while self._elements_layout.rowCount() > 0:
             self._elements_layout.removeRow(0)

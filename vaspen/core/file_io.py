@@ -13,7 +13,6 @@ from typing import Callable
 
 import numpy as np
 from ase import Atoms
-from ase.constraints import FixAtoms, FixScaled
 from PySide6.QtCore import QCoreApplication
 
 # Type aliases
@@ -123,6 +122,11 @@ def extract_fixed_flags(atoms: Atoms) -> np.ndarray | None:
     atoms carry no such constraints. Unsupported constraint types are
     ignored (all-free rows produce no constraint in the first place).
     """
+    if not atoms.constraints:
+        return None
+    # Import the scientific constraint stack only for constrained structures.
+    from ase.constraints import FixAtoms, FixScaled
+
     flags = np.zeros((len(atoms), 3), dtype=bool)
     found = False
     for con in atoms.constraints:
@@ -170,6 +174,8 @@ def atoms_with_fixed_constraints(
         )
     if not arr.any():
         return atoms
+    from ase.constraints import FixAtoms, FixScaled
+
     out = atoms.copy()
     constraints = []
     for i, row in enumerate(arr):

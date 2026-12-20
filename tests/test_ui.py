@@ -45,10 +45,14 @@ class _FakeGenerateAllDialog(QObject):
 
     finished = Signal(int)
     run_created = Signal(str)
+    run_local_requested = Signal(str)
+    new_project_requested = Signal()
+    open_project_requested = Signal()
+    save_structure_requested = Signal()
     constructed: list = []
 
     def __init__(self, structure, parent=None, preview_callback=None,
-                 default_task="scf", project_provider=None):
+                 default_task="scf", project_provider=None, job_provider=None):
         super().__init__()
         type(self).constructed.append({
             "structure": structure,
@@ -198,7 +202,8 @@ def test_view_menu_has_dock_toggle_actions(window, qtbot):
     """The three docks are closable via their title-bar X — the View
     menu must carry matching checkables or a closed dock could never
     be re-opened."""
-    window.show()  # dock visibility only exists in a shown window
+    window._on_new()  # editor docks are tucked away on the new landing page
+    window.show()
     qtbot.waitUntil(lambda: window.isVisible())
     acts = [
         window._dock_structure.toggleViewAction(),
@@ -207,7 +212,7 @@ def test_view_menu_has_dock_toggle_actions(window, qtbot):
     ]
     for act in acts:
         assert act in window._menu_view.actions()
-        assert act.isChecked()  # all docks visible at startup
+        assert act.isChecked()  # all docks visible in a fresh editing session
 
 
 def test_dock_close_and_retoggle_roundtrip(window, qtbot):
@@ -2012,14 +2017,15 @@ def test_about_dialog_opens(window, monkeypatch):
     assert shown and f"v{__version__}" in shown[0][1]
 
 
-def test_jobs_chip_and_stop_all(window, monkeypatch):
+def test_jobs_chip_and_stop_all(window, monkeypatch, tmp_path, qtbot):
     class _FakeManager:
         def __init__(self):
             self.stopped = []
             self._jobs = []
         def jobs(self):
             return self._jobs
-        def stop(self, run_id):
+        def stop(self, run_id, *, pid):
+            assert pid == 123
             self.stopped.append(run_id)
             return True, None  # (ok, reason) — runner stop contract
         def is_running(self, run_id):
@@ -2027,11 +2033,18 @@ def test_jobs_chip_and_stop_all(window, monkeypatch):
 
     fake = _FakeManager()
     monkeypatch.setattr(window, "_job_manager", fake)
-    fake._jobs = [{"run_id": "001-x"}]
+    fake._jobs = [{"run_id": "001-x", "run_dir": str(tmp_path), "pid": 123,
+                   "command": ["vasp_std"], "elapsed_s": 1, "nproc": 1}]
+    monkeypatch.setattr(window, "_ask_close_with_jobs", lambda *_: "keep")
     window._refresh_jobs_chip()
     assert not window._jobs_chip.isHidden()
     assert "1" in window._jobs_label.text()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.No)
     window._on_stop_all_jobs()
+    assert not fake.stopped
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    window._on_stop_all_jobs()
+    qtbot.waitUntil(lambda: not window._stopping)
     assert fake.stopped == ["001-x"]
     fake._jobs = []
     window._refresh_jobs_chip()
@@ -2039,7 +2052,7 @@ def test_jobs_chip_and_stop_all(window, monkeypatch):
 
 
 
-def test_close_warns_about_live_jobs(window, monkeypatch):
+def test_close_warns_about_live_jobs(window, monkeypatch, tmp_path, qtbot):
     """Cancel keeps the window open; Stop drains the (fake) jobs."""
     from PySide6.QtGui import QCloseEvent
 
@@ -2047,14 +2060,18 @@ def test_close_warns_about_live_jobs(window, monkeypatch):
         def __init__(self):
             self.stopped = []
         def jobs(self):
-            return [{"run_id": "001-x"}]
-        def stop(self, run_id):
+            if self.stopped:
+                return []
+            return [{"run_id": "001-x", "run_dir": str(tmp_path), "pid": 123,
+                     "command": ["vasp_std"], "elapsed_s": 1, "nproc": 1}]
+        def stop(self, run_id, *, pid):
             self.stopped.append(run_id)
             return True, None
 
     fake = _FakeManager()
     monkeypatch.setattr(window, "_job_manager", fake)
 
+    window.show()
     monkeypatch.setattr(
         window, "_ask_close_with_jobs", lambda n: "cancel")
     event = QCloseEvent()
@@ -2066,5 +2083,6 @@ def test_close_warns_about_live_jobs(window, monkeypatch):
         window, "_ask_close_with_jobs", lambda n: "stop")
     event = QCloseEvent()
     window.closeEvent(event)
-    assert event.isAccepted()
+    assert not event.isAccepted()  # stop and write back before closing
+    qtbot.waitUntil(lambda: not window.isVisible())
     assert fake.stopped == ["001-x"]

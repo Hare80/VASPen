@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from ase.dft.kpoints import get_special_points as ase_get_special_points
 from PySide6.QtCore import QCoreApplication
 
 
@@ -437,7 +436,10 @@ def get_high_symmetry_points(cell) -> dict[str, np.ndarray]:
     Returns:
         Dict mapping label strings to fractional coordinate arrays.
     """
-    return ase_get_special_points(cell)
+    # ASE's DFT namespace loads SciPy. Only a line-mode path needs it.
+    from ase.dft.kpoints import get_special_points
+
+    return get_special_points(cell)
 
 
 def suggest_band_path(

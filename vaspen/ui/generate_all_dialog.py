@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -38,15 +39,19 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTabWidget,
     QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from vaspen.core.file_io import FileIO
+from vaspen.core.input_files import active_run_for, write_inputs
+from vaspen.core.project import slugify
 from vaspen.core.bonds import Bond, find_bonds
 from vaspen.core.neb import (
     constraints_to_fixed_flags,
@@ -63,11 +68,13 @@ from vaspen.core.vasp_input import (
     suggest_band_path,
 )
 from vaspen.ui.incar_editor import IncarEditorPanel
+from vaspen.ui.icons import bind_icon
 from vaspen.ui.kpoints_editor import KpointsEditorPanel
 from vaspen.ui.menu_button import MenuButton
 from vaspen.ui.periodic_wrap_dialog import PeriodicWrapDialog
 from vaspen.ui.potcar_dialog import PotcarPanel
 from vaspen.utils.config import AppConfig
+from vaspen.utils.theme import input_font
 
 # Task keys, shared with the INCAR preset keys (index-aligned with the
 # task selector).
@@ -83,6 +90,7 @@ class PoscarPanel(QWidget):
 
     #: Emitted with the number of intermediate images after interpolation.
     images_generated = Signal(int)
+    source_changed = Signal()
 
     def __init__(self, structure_model=None, preview_callback=None, parent=None,
                  project_provider=None) -> None:
@@ -159,7 +167,7 @@ class PoscarPanel(QWidget):
         layout.addWidget(self._preview_label)
         self._poscar_preview = QTextEdit()
         self._poscar_preview.setReadOnly(True)
-        self._poscar_preview.setFontFamily("Consolas, monospace")
+        self._poscar_preview.setFont(input_font())
         layout.addWidget(self._poscar_preview, 1)
         return page
 
@@ -497,6 +505,7 @@ class PoscarPanel(QWidget):
         self._config.last_directory = str(Path(filepath).parent)
         self._clear_images()
         self._update_diagnostics()
+        self.source_changed.emit()
 
     def _on_browse_ini(self) -> None:
         if not self._confirm_discard_frame_edits():
@@ -708,10 +717,15 @@ class GenerateAllDialog(QDialog):
     #: Emitted after a project run was created and filled (run id) —
     #: the main window refreshes the project panel on it.
     run_created = Signal(str)
+    run_local_requested = Signal(str)
+    new_project_requested = Signal()
+    open_project_requested = Signal()
+    save_structure_requested = Signal()
+    FILES = ("POSCAR", "INCAR", "KPOINTS", "POTCAR")
 
     def __init__(self, structure_model, parent=None,
                  preview_callback=None, default_task: str = "scf",
-                 project_provider=None) -> None:
+                 project_provider=None, job_provider=None) -> None:
         super().__init__(parent)
         self._structure_model = structure_model
         self._preview_callback = preview_callback
@@ -719,11 +733,13 @@ class GenerateAllDialog(QDialog):
         #: resolved at Generate time — the dialog is non-modal, so the
         #: project can be opened/closed while it sits there.
         self._project_provider = project_provider
+        self._job_provider = job_provider
         self._config = AppConfig()
         self._syncing = False
-
-        self.setWindowTitle(self.tr("Generate All Input Files"))
-        self.resize(900, 700)
+        self._suggestion = ""
+        self._suggested_folder = ""
+        self._export_root = Path(self._config.last_directory)
+        self.resize(960, 710)
         self._build_ui()
 
         if default_task not in TASKS:
@@ -740,135 +756,232 @@ class GenerateAllDialog(QDialog):
             self._retranslate()
         super().changeEvent(event)
 
-    def _retranslate(self) -> None:
-        self.setWindowTitle(self.tr("Generate All Input Files"))
-        self._task_label.setText(self.tr("Calculation Type:"))
-        index = self._task_combo.currentIndex()
-        self._task_combo.blockSignals(True)  # no task re-sync on retranslate
-        self._task_combo.clear()
-        self._task_combo.addItems([
-            self.tr("SCF (Static)"),
-            self.tr("Optimization"),
-            self.tr("Band Structure"),
-            self.tr("DOS"),
-            self.tr("Optical"),
-            self.tr("NEB"),
-            self.tr("Custom"),
-        ])
-        self._task_combo.setCurrentIndex(index)
-        self._task_combo.blockSignals(False)
-        self._tabs.setTabText(0, self.tr("POSCAR"))
-        self._tabs.setTabText(1, self.tr("INCAR"))
-        self._tabs.setTabText(2, self.tr("KPOINTS"))
-        self._tabs.setTabText(3, self.tr("POTCAR"))
-        if self._dest_project_radio is not None:
-            self._dest_project_radio.setText(
-                self.tr("Current project (new run)"))
-            self._dest_folder_radio.setText(self.tr("Folder:"))
-            self._run_name_label.setText(self.tr("Run name:"))
-        self._dir_label.setText(self.tr("Output directory:"))
-        self._dir_browse_btn.setText(self.tr("Browse..."))
-        self._generate_btn.setText(self.tr("Generate"))
-        self._cancel_btn.setText(self.tr("Cancel"))
+    def _task_labels(self) -> list[str]:
+        return [
+            self.tr("SCF (Static)"), self.tr("Optimization"),
+            self.tr("Band Structure"), self.tr("DOS"), self.tr("Optical"),
+            self.tr("NEB"), self.tr("Custom"),
+        ]
 
-    def _on_destination_changed(self) -> None:
-        """Project destination: the folder picker is inert; folder
-        destination: the run name is."""
-        project_selected = self._dest_project_radio.isChecked()
-        self._run_name_label.setEnabled(project_selected)
-        self._run_name_edit.setEnabled(project_selected)
-        self._dir_label.setEnabled(not project_selected)
-        self._dir_edit.setEnabled(not project_selected)
-        self._dir_browse_btn.setEnabled(not project_selected)
+    def _retranslate(self) -> None:
+        self.setWindowTitle(self.tr("New Calculation & Input Files"))
+        self._task_label.setText(self.tr("Calculation type"))
+        for index, label in enumerate(self._task_labels()):
+            self._task_combo.setItemText(index, label)
+        self._dest_project_radio.setText(self.tr("Project run"))
+        self._dest_folder_radio.setText(self.tr("Files only"))
+        self._run_name_label.setText(self.tr("Run name"))
+        self._reset_name.setToolTip(self.tr("Use the suggested name"))
+        self._dir_label.setText(self.tr("Output folder"))
+        self._dir_browse_btn.setText(self.tr("Browse…"))
+        self._open_project_btn.setText(self.tr("Open Project…"))
+        self._new_project_btn.setText(self.tr("New Project…"))
+        self._save_structure_btn.setText(self.tr("Save Structure As…"))
+        self._run_btn.setText(self.tr("Create and Run Locally…"))
+        self._cancel_btn.setText(self.tr("Cancel"))
+        self._update_tab_action()
+        self.refresh_destination()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-
-        # ── Task selector ──
-        task_row = QHBoxLayout()
-        self._task_label = QLabel(self.tr("Calculation Type:"))
-        task_row.addWidget(self._task_label)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(12)
+        top = QHBoxLayout()
+        self._task_label = QLabel()
         self._task_combo = MenuButton()
-        self._task_combo.addItems([
-            self.tr("SCF (Static)"),
-            self.tr("Optimization"),
-            self.tr("Band Structure"),
-            self.tr("DOS"),
-            self.tr("Optical"),
-            self.tr("NEB"),
-            self.tr("Custom"),
-        ])
+        self._task_combo.addItems(self._task_labels())
         self._task_combo.currentIndexChanged.connect(self._on_task_changed)
-        task_row.addWidget(self._task_combo)
-        task_row.addStretch()
-        layout.addLayout(task_row)
+        self._task_combo.setMinimumWidth(145)
+        top.addWidget(self._task_label)
+        top.addWidget(self._task_combo)
+        self._source = QLabel()
+        self._source.setTextFormat(Qt.PlainText)
+        self._source.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._source.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._source.setProperty("role", "muted")
+        top.addWidget(self._source, 1)
+        self._save_structure_btn = QPushButton()
+        self._save_structure_btn.clicked.connect(self._save_source)
+        top.addWidget(self._save_structure_btn)
+        layout.addLayout(top)
 
-        # ── Tabs ──
         self._tabs = QTabWidget()
         self._poscar_panel = PoscarPanel(
             self._structure_model, preview_callback=self._preview_callback,
             project_provider=self._project_provider)
-        self._incar_panel = IncarEditorPanel(self._structure_model)
+        self._incar_panel = IncarEditorPanel(self._structure_model, show_preset=False)
         self._kpoints_panel = KpointsEditorPanel(self._structure_model)
         self._potcar_panel = PotcarPanel(self._structure_model)
-        self._tabs.addTab(self._poscar_panel, self.tr("POSCAR"))
-        self._tabs.addTab(self._incar_panel, self.tr("INCAR"))
-        self._tabs.addTab(self._kpoints_panel, self.tr("KPOINTS"))
-        self._tabs.addTab(self._potcar_panel, self.tr("POTCAR"))
+        for name, panel in zip(self.FILES, (self._poscar_panel, self._incar_panel,
+                                           self._kpoints_panel, self._potcar_panel)):
+            self._tabs.addTab(panel, name)
+        self._single_btn = QPushButton()
+        self._single_btn.clicked.connect(self._save_single)
+        bind_icon(self._single_btn, "export")
+        self._tabs.setCornerWidget(self._single_btn)
+        self._tabs.currentChanged.connect(self._update_tab_action)
         layout.addWidget(self._tabs, 1)
 
         self._incar_panel.preset_changed.connect(self._on_incar_preset_changed)
         self._poscar_panel.images_generated.connect(self._on_images_generated)
-
-        # ── Destination ──
-        self._dest_project_radio: QRadioButton | None = None
-        self._dest_folder_radio: QRadioButton | None = None
-        self._run_name_edit: QLineEdit | None = None
-        if self._project_provider is not None:
-            radio_row = QHBoxLayout()
-            self._dest_project_radio = QRadioButton(
-                self.tr("Current project (new run)"))
-            self._dest_project_radio.setChecked(True)
-            self._dest_project_radio.toggled.connect(
-                self._on_destination_changed)
-            radio_row.addWidget(self._dest_project_radio)
-            self._dest_folder_radio = QRadioButton(self.tr("Folder:"))
-            radio_row.addWidget(self._dest_folder_radio)
-            radio_row.addStretch()
-            layout.addLayout(radio_row)
-
-            name_row = QHBoxLayout()
-            self._run_name_label = QLabel(self.tr("Run name:"))
-            name_row.addWidget(self._run_name_label)
-            self._run_name_edit = QLineEdit()
-            self._run_name_edit.setToolTip(self.tr(
-                "Names the new run — becomes the runs/<id>/ directory "
-                "(empty: automatic from task and structure)."))
-            name_row.addWidget(self._run_name_edit, 1)
-            layout.addLayout(name_row)
-
-        dir_row = QHBoxLayout()
-        self._dir_label = QLabel(self.tr("Output directory:"))
-        dir_row.addWidget(self._dir_label)
-        self._dir_edit = QLineEdit(self._config.last_directory)
-        dir_row.addWidget(self._dir_edit, 1)
-        self._dir_browse_btn = QPushButton(self.tr("Browse..."))
-        self._dir_browse_btn.clicked.connect(self._browse_output_dir)
-        dir_row.addWidget(self._dir_browse_btn)
-        layout.addLayout(dir_row)
-        if self._dest_folder_radio is not None:
-            self._on_destination_changed()
-
-        # ── Buttons ──
-        btn_row = QHBoxLayout()
-        btn_row.addStretch()
-        self._generate_btn = QPushButton(self.tr("Generate"))
-        self._generate_btn.clicked.connect(self._on_generate)
-        self._cancel_btn = QPushButton(self.tr("Cancel"))
+        self._poscar_panel.source_changed.connect(self._refresh_suggestion)
+        self._build_destination(layout)
+        buttons = QHBoxLayout()
+        self._feedback = QLabel()
+        self._feedback.setTextFormat(Qt.PlainText)
+        self._feedback.setProperty("role", "muted")
+        self._feedback.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        buttons.addWidget(self._feedback, 1)
+        self._cancel_btn = QPushButton()
         self._cancel_btn.clicked.connect(self.reject)
-        btn_row.addWidget(self._generate_btn)
-        btn_row.addWidget(self._cancel_btn)
-        layout.addLayout(btn_row)
+        self._generate_btn = QPushButton()
+        self._generate_btn.clicked.connect(self._on_generate)
+        self._run_btn = QPushButton()
+        self._run_btn.setObjectName("runLocal")
+        bind_icon(self._run_btn, "play", "inverse")
+        self._run_btn.clicked.connect(lambda: self._on_generate(run_locally=True))
+        for button in (self._cancel_btn, self._generate_btn, self._run_btn):
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+        self._dest_project_radio.toggled.connect(self.refresh_destination)
+        self._run_name_edit.textChanged.connect(self._update_run_path)
+        self._run_name_edit.editingFinished.connect(self._restore_empty_name)
+        self._retranslate()
+
+    def _build_destination(self, layout: QVBoxLayout) -> None:
+        box = QFrame()
+        box.setObjectName("destination")
+        section = QVBoxLayout(box)
+        section.setContentsMargins(14, 10, 14, 12)
+        section.setSpacing(9)
+
+        mode = QHBoxLayout()
+        mode.setSpacing(18)
+        self._dest_project_radio = QRadioButton(box)
+        self._dest_folder_radio = QRadioButton(box)
+        self._dest_project_radio.setVisible(self._project_provider is not None)
+        if self._project() is not None:
+            self._dest_project_radio.setChecked(True)
+        else:
+            self._dest_folder_radio.setChecked(True)
+        mode.addWidget(self._dest_project_radio)
+        mode.addWidget(self._dest_folder_radio)
+        self._destination_info = QLabel()
+        self._destination_info.setProperty("role", "muted")
+        self._destination_info.setTextFormat(Qt.PlainText)
+        self._destination_info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._destination_info.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        mode.addWidget(self._destination_info, 1)
+        section.addLayout(mode)
+
+        row = QHBoxLayout()
+        self._run_name_label = QLabel()
+        self._run_name_edit = QLineEdit()
+        self._run_name_label.setBuddy(self._run_name_edit)
+        self._reset_name = QToolButton()
+        bind_icon(self._reset_name, "reset")
+        self._reset_name.clicked.connect(self._use_suggestion)
+        self._open_project_btn = QPushButton()
+        self._new_project_btn = QPushButton()
+        self._open_project_btn.clicked.connect(self.open_project_requested)
+        self._new_project_btn.clicked.connect(self.new_project_requested)
+        self._dir_label = QLabel()
+        self._dir_edit = QLineEdit()
+        self._dir_label.setBuddy(self._dir_edit)
+        self._dir_browse_btn = QPushButton()
+        self._dir_browse_btn.clicked.connect(self._browse_output_dir)
+        bind_icon(self._dir_browse_btn, "open")
+        for widget in (self._run_name_label, self._run_name_edit, self._reset_name,
+                       self._new_project_btn, self._open_project_btn,
+                       self._dir_label, self._dir_edit, self._dir_browse_btn):
+            row.addWidget(widget, int(isinstance(widget, QLineEdit)))
+        section.addLayout(row)
+        layout.addWidget(box)
+
+    def _project(self):
+        return self._project_provider() if self._project_provider else None
+
+    def _in_project(self) -> bool:
+        return self._dest_project_radio.isChecked()
+
+    def refresh_destination(self) -> None:
+        """Update the target of this non-modal dialog without rebuilding its editors."""
+        project = self._project()
+        use_project = self._in_project()
+        needs_project = use_project and project is None
+        for widget in (self._run_name_label, self._run_name_edit, self._reset_name):
+            widget.setVisible(use_project)
+        self._run_name_edit.setEnabled(use_project)
+        self._new_project_btn.setVisible(needs_project)
+        self._open_project_btn.setVisible(needs_project)
+        for widget in (self._dir_label, self._dir_edit, self._dir_browse_btn):
+            widget.setVisible(not use_project)
+        self._run_btn.setVisible(use_project and not needs_project)
+        self._generate_btn.setEnabled(not needs_project)
+        self._generate_btn.setText(self.tr("Create Run") if use_project else
+                                   self.tr("Export Files"))
+        self._generate_btn.setObjectName("" if use_project else "runLocal")
+        self._generate_btn.style().unpolish(self._generate_btn)
+        self._generate_btn.style().polish(self._generate_btn)
+        model = self._structure_model
+        has_source = model is not None and model.n_atoms > 0
+        self._source.setText(self.tr("{}  ·  {} atoms").format(
+            model.chemical_formula, model.n_atoms) if has_source else "")
+        self._save_structure_btn.setVisible(bool(
+            use_project and has_source and (not model.filepath or model.is_dirty)
+            and (not self._poscar_panel.neb_mode or self._poscar_panel._ini_default)))
+        self._update_run_path()
+
+    def _save_source(self) -> None:
+        self.save_structure_requested.emit()
+        if self._poscar_panel._ini_default:
+            self._poscar_panel._init_source_path = self._structure_model.filepath
+        self._refresh_suggestion()
+        self.refresh_destination()
+
+    def _update_run_path(self) -> None:
+        project = self._project()
+        tip = ""
+        if not self._in_project():
+            info = self.tr("Writes files without creating a project run")
+        elif project is None:
+            info = self.tr("Choose a project to continue")
+        else:
+            name = self._run_name_edit.text().strip() or self._suggestion
+            run_id = project.next_run_id(name)
+            info = f"{project.name}   ·   runs/{run_id}"
+            tip = str(project.root / "runs" / run_id)
+        self._destination_info.setText(info)
+        self._destination_info.setToolTip(tip or info)
+
+    def _restore_empty_name(self) -> None:
+        if not self._run_name_edit.text().strip():
+            self._use_suggestion()
+
+    def _use_suggestion(self) -> None:
+        self._run_name_edit.setText(self._suggestion)
+
+    def _refresh_suggestion(self) -> None:
+        """Only replace values that are still following the previous suggestion."""
+        task = TASKS[self._task_combo.currentIndex()]
+        previous = self._suggestion
+        self._suggestion = self._auto_run_name(task)
+        if self._run_name_edit.text().strip() in ("", previous):
+            self._use_suggestion()
+        if self._dir_edit.text() == self._suggested_folder:
+            self._suggested_folder = str(self._export_root / slugify(self._suggestion))
+            self._dir_edit.setText(self._suggested_folder)
+        self._update_run_path()
+
+    def select_input(self, name: str) -> None:
+        """The Calculate menu shortcuts reuse this dialog and its unsaved edits."""
+        self._tabs.setCurrentIndex(self.FILES.index(name))
+
+    def _update_tab_action(self) -> None:
+        name = self.FILES[self._tabs.currentIndex()]
+        self._single_btn.setText(self.tr("Save {}…").format(name))
+        self._single_btn.setVisible(not (name == "POSCAR" and self._poscar_panel.neb_mode))
 
     # ------------------------------------------------------------------
     # Task coupling
@@ -894,6 +1007,9 @@ class GenerateAllDialog(QDialog):
             elif source == "incar":
                 self._task_combo.setCurrentIndex(TASKS.index(key))
             self._apply_task_rules(key)
+            self._refresh_suggestion()
+            self._update_tab_action()
+            self.refresh_destination()
         finally:
             self._syncing = False
 
@@ -964,12 +1080,74 @@ class GenerateAllDialog(QDialog):
         ase_write(buf, out, format="vasp", vasp5=True, direct=True)
         return buf.getvalue()
 
-    def _on_generate(self) -> None:
+    def _export(self, folder: Path, files: dict[str, str], *, single=False) -> bool:
+        """Protect live inputs, confirm replacements and stage the whole set."""
+        try:
+            # The native single-file save dialog already confirms replacements.
+            existing = [name for name in files if (folder / name).exists()]
+            if existing and not single:
+                confirm = QMessageBox.question(
+                    self, self.tr("Replace input files?"),
+                    self.tr("These files already exist in {}. Replace them?\n\n{}")
+                    .format(folder, ", ".join(existing)),
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+                if confirm != QMessageBox.Yes:
+                    return False
+            # Recheck after modal confirmation. The bridge can submit
+            # work while a file chooser or confirmation box is open.
+            jobs = self._job_provider() if self._job_provider else ()
+            for name in files:
+                active = active_run_for(folder / name, self._project(), jobs)
+                if active:
+                    QMessageBox.warning(
+                        self, self.tr("Inputs in use"),
+                        self.tr("Run {} is active. Choose another folder.").format(active))
+                    return False
+            write_inputs(folder, files)
+            return True
+        except (OSError, ValueError) as exc:
+            QMessageBox.critical(self, self.tr("Generation Failed"), str(exc))
+            return False
+
+    def _save_single(self) -> None:
+        """Export just this tab. Leave the other tabs and project untouched."""
+        name = self.FILES[self._tabs.currentIndex()]
+        try:
+            if name == "INCAR":
+                content = self._incar_panel.content()
+            elif name == "KPOINTS":
+                content = self._kpoints_panel.content()
+            elif name == "POSCAR":
+                if self._poscar_panel.neb_mode:
+                    return
+                content = generate_poscar(
+                    self._structure_model, poscar_direct=self._poscar_panel.poscar_direct)
+            else:
+                content = self._potcar_panel.generate_content()
+                if not content:
+                    raise ValueError(self.tr("Choose a POTCAR library first."))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, self.tr("Generation Failed"), str(exc))
+            return
+        base = Path(self._config.last_directory)
+        if not self._in_project() and self._dir_edit.text().strip():
+            chosen = Path(self._dir_edit.text().strip())
+            if chosen.is_dir():
+                base = chosen
+        filename, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Save {}…").format(name), str(base / name))
+        if filename:
+            path = Path(filename)
+            if self._export(path.parent, {path.name: content}, single=True):
+                self._config.last_directory = str(path.parent)
+                self._feedback.setText(self.tr("Saved {}").format(path.name))
+                self._feedback.setToolTip(str(path))
+
+    def _on_generate(self, *, run_locally: bool = False) -> None:
         project = None
         run_id: str | None = None
-        if (self._dest_project_radio is not None
-                and self._dest_project_radio.isChecked()):
-            project = self._project_provider()
+        if self._in_project():
+            project = self._project()
             if project is None:
                 QMessageBox.warning(
                     self, self.tr("No Project Open"),
@@ -1011,7 +1189,7 @@ class GenerateAllDialog(QDialog):
             return
         try:
             potcar = self._potcar_panel.generate_content()
-        except FileNotFoundError as e:
+        except (OSError, UnicodeError) as e:
             QMessageBox.critical(self, self.tr("POTCAR Not Found"), str(e))
             return
 
@@ -1047,37 +1225,21 @@ class GenerateAllDialog(QDialog):
             files["POTCAR"] = potcar
 
         if project is not None:
-            prepared = self._prepare_project_run(project)
+            prepared = self._prepare_project_run(project, files)
             if prepared is None:
                 return
             out, run_id = prepared
         else:
             out = Path(out_text)
-        written: list[Path] = []
-        try:
-            for name, content in files.items():
-                target = out / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                # UTF-8 + LF: VASP input files must not carry the
-                # locale encoding (GBK) or CRLF line endings
-                target.write_text(content, encoding="utf-8", newline="\n")
-                written.append(target)
-        except OSError as e:
-            # Best-effort cleanup of this run's partial output — do not
-            # leave a half-written set that reads as fully generated.
-            for path in reversed(written):
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            QMessageBox.critical(
-                self, self.tr("Generation Failed"),
-                self.tr("{}\n\nPartially written files were removed.")
-                .format(e))
-            return
+            if not self._export(out, files):
+                return
 
         if run_id is not None:
             self.run_created.emit(run_id)
+            if run_locally:
+                self.accept()
+                self.run_local_requested.emit(run_id)
+                return
             QMessageBox.information(
                 self,
                 self.tr("Success"),
@@ -1085,7 +1247,9 @@ class GenerateAllDialog(QDialog):
                     run_id, ", ".join(files)),
             )
         else:
-            self._config.last_directory = str(out)
+            # Do not nest a second automatic folder inside the last one.
+            self._config.last_directory = (
+                str(out.parent) if out_text == self._suggested_folder else str(out))
             QMessageBox.information(
                 self,
                 self.tr("Success"),
@@ -1094,7 +1258,7 @@ class GenerateAllDialog(QDialog):
             )
         self.accept()
 
-    def _prepare_project_run(self, project):
+    def _prepare_project_run(self, project, files):
         """Register the run's structure(s), create the run entry and
         return ``(run_dir, run_id)`` — or None after showing an error
         (the caller then aborts before writing anything)."""
@@ -1104,7 +1268,8 @@ class GenerateAllDialog(QDialog):
                 # both endpoints become project structures so the run's
                 # provenance points at real registered files
                 initial = self._poscar_panel.initial_source_path()
-                if not initial:
+                if not initial or (self._poscar_panel._ini_default
+                                   and self._structure_model.is_dirty):
                     QMessageBox.information(
                         self, self.tr("Structure Not Saved"),
                         self.tr("The NEB initial endpoint has no source "
@@ -1131,7 +1296,7 @@ class GenerateAllDialog(QDialog):
                     "final_structure": final_id,
                 }
             else:
-                if not self._structure_model.filepath:
+                if not self._structure_model.filepath or self._structure_model.is_dirty:
                     QMessageBox.information(
                         self, self.tr("Structure Not Saved"),
                         self.tr("Save the structure to a file first, "
@@ -1145,12 +1310,12 @@ class GenerateAllDialog(QDialog):
                     "kpoints_mode": self._kpoints_panel.mode(),
                     "functional": self._potcar_panel.functional(),
                 }
-            name = (self._run_name_edit.text().strip()
-                    if self._run_name_edit is not None else "") \
-                or self._auto_run_name(task)
+            if "POTCAR" in files:
+                params["potcar_variants"] = self._potcar_panel.selected_variants()
+            name = self._run_name_edit.text().strip() or self._auto_run_name(task)
             entry = project.add_run(name, task, params,
                                     structure_id=structure_id,
-                                    structure_digest=digest, via="gui")
+                                    structure_digest=digest, via="gui", inputs=files)
         except (OSError, ValueError) as e:
             QMessageBox.critical(self, self.tr("Generation Failed"), str(e))
             return None
@@ -1159,9 +1324,13 @@ class GenerateAllDialog(QDialog):
     def _auto_run_name(self, task: str) -> str:
         """Default run name: <task>-<structure stem or formula>."""
         model = self._structure_model
-        stem = ""
-        if model is not None and model.filepath:
-            stem = Path(model.filepath).stem
-        elif model is not None and model.n_atoms:
-            stem = model.chemical_formula
+        source = model.filepath if model is not None else None
+        if self._poscar_panel.neb_mode:
+            source = self._poscar_panel.initial_source_path()
+        stem = Path(source).stem if source else ""
+        if not stem or stem.upper() in ("POSCAR", "CONTCAR"):
+            if self._poscar_panel.neb_mode and self._poscar_panel._init_atoms is not None:
+                stem = self._poscar_panel._init_atoms.get_chemical_formula()
+            elif model is not None and model.n_atoms:
+                stem = model.chemical_formula
         return f"{task}-{stem}" if stem else task

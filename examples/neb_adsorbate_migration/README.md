@@ -13,7 +13,7 @@ Structure data taken from a published NEB demonstration dataset.
 ## How to test in VASPen
 
 1. Open `initial/POSCAR`.
-2. Calculate → Generate All Input Files… → task **NEB**.
+2. Choose **Calculate → New Calculation…** and set the calculation type to **NEB**.
 3. POSCAR tab → **Browse…** next to "Final structure" → `final/POSCAR`.
 4. Click **Interpolate** (Linear or IDPP both work; the suggested
    image count is 2–3 for this path) — click the middle frames to

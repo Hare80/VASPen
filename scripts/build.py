@@ -10,6 +10,7 @@ Usage:
 import importlib.util
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -28,11 +29,25 @@ DIST_MCP = ROOT / "dist" / "vaspen-mcp"
 BUNDLED_DOCS = [
     "LICENSE",
     "README.md",
+    "CHANGELOG.md",
     "docs/user-guide-en.md",
     "docs/user-guide-zh.md",
+    *(f"docs/media/{name}-{lang}.png"
+      for name in ("home", "workspace", "calculation", "launch", "monitor")
+      for lang in ("zh", "en")),
 ]
 
 SMOKE_TIMEOUT_S = 90
+
+# Runtime assets only. In particular neither the source icon artwork
+# nor any local pseudopotential library belongs in a release.
+PUBLIC_RESOURCES = (
+    "icons/app.ico",
+    "icons/app.png",
+    *(f"icons/app_{size}.png" for size in (16, 24, 32, 48, 64, 128, 256)),
+    "i18n/vaspen_en.qm", "i18n/vaspen_zh.qm",
+    "themes/light.qss", "themes/dark.qss",
+)
 
 
 def _read_version() -> str:
@@ -92,14 +107,14 @@ def _write_version_file(version: str, internal_name: str = "VASPen",
         StringTable(
           '040904B0',
           [
-            StringStruct('CompanyName', 'VASPen'),
+            StringStruct('CompanyName', 'Hare80'),
             StringStruct('FileDescription', '{description}'),
             StringStruct('FileVersion', '{version}'),
             StringStruct('InternalName', '{internal_name}'),
             StringStruct('OriginalFilename', '{internal_name}.exe'),
             StringStruct('ProductName', 'VASPen'),
             StringStruct('ProductVersion', '{version}'),
-            StringStruct('LegalCopyright', 'MIT License')
+            StringStruct('LegalCopyright', 'Copyright (c) 2026 Hare80, MIT License')
           ]
         )
       ]
@@ -121,13 +136,8 @@ def build_pyinstaller(smoke: bool = False, with_mcp: bool = False) -> None:
     # --add-data takes "source<os.pathsep>dest" (';' on Windows, ':' on Linux).
     # Dest "vaspen/resources" mirrors the source layout so the frozen code
     # finds i18n/icons next to the package (Path(__file__).parent).
-    # Fail loudly instead of silently building without the exe icon —
-    # the .ico is a committed generated asset.
+    resources = _resource_files()
     icon = RESOURCES / "icons" / "app.ico"
-    if not icon.exists():
-        raise SystemExit(
-            f"app.ico missing ({icon}) — run "
-            f"`python scripts/make_icon.py` first")
     version = _read_version()
     version_file = _write_version_file(version)
     cmd = [
@@ -135,6 +145,8 @@ def build_pyinstaller(smoke: bool = False, with_mcp: bool = False) -> None:
         "--name", "VASPen",
         "--windowed",
         "--onedir",
+        "--distpath", str(DIST_APP.parent),
+        "--workpath", str(BUILD_DIR),
         # Rebuild in place: overwrite the previous dist/VASPen instead of
         # aborting with "output directory is not empty".
         "--noconfirm",
@@ -144,7 +156,8 @@ def build_pyinstaller(smoke: bool = False, with_mcp: bool = False) -> None:
         # Keep the generated VASPen.spec inside build/ (it is gitignored
         # either way — this keeps the repo root tidy).
         "--specpath", str(BUILD_DIR),
-        "--add-data", f"{RESOURCES}{os.pathsep}vaspen{os.sep}resources",
+        *(arg for src in resources for arg in (
+            "--add-data", f"{src}{os.pathsep}{src.parent.relative_to(ROOT)}")),
         # ASE's format plugins (extxyz/vasp/cif/…) are imported lazily via
         # the format registry — PyInstaller's static analysis cannot see
         # them, and the exe fails with "No module named 'ase.io.extxyz'".
@@ -155,12 +168,12 @@ def build_pyinstaller(smoke: bool = False, with_mcp: bool = False) -> None:
         # spacegroup.dat for CIF symmetry, ase/collections/*.json for the
         # molecule builder, pymatgen's periodic_table.json etc.) — static
         # analysis misses them and the exe fails with "No such file or
-        # directory". Collect all package data for both.
-        "--collect-data", "ase",
+        # directory". The ASE hook skips the package's test fixtures.
+        "--additional-hooks-dir", str(ROOT / "scripts" / "hooks"),
         "--collect-data", "pymatgen",
         str(ROOT / "vaspen" / "main.py"),
     ]
-    print(f"Running: {' '.join(cmd)}")
+    print("Building GUI with PyInstaller")
     subprocess.run(cmd, cwd=ROOT, check=True)
 
     if with_mcp:
@@ -200,6 +213,8 @@ def _build_mcp_server(version: str) -> None:
         # console exe: stdout/stderr work, --version smoke relies on it
         "--console",
         "--onedir",
+        "--distpath", str(DIST_MCP.parent),
+        "--workpath", str(BUILD_DIR),
         "--noconfirm",
         "--icon", str(icon),
         "--version-file", str(version_file),
@@ -215,21 +230,18 @@ def _build_mcp_server(version: str) -> None:
         "--collect-submodules", "ase.io",
         "--collect-submodules", "ase.geometry",
         "--collect-all", "spglib",
-        "--collect-data", "ase",
+        "--additional-hooks-dir", str(ROOT / "scripts" / "hooks"),
         "--collect-data", "pymatgen",
         str(ROOT / "vaspen" / "mcp_server" / "__main__.py"),
     ]
-    print(f"Running: {' '.join(cmd)}")
+    print("Building MCP server with PyInstaller")
     subprocess.run(cmd, cwd=ROOT, check=True)
 
 
 def build_nuitka() -> None:
     """Build with Nuitka — compiles to C, better performance and code protection."""
+    resources = _resource_files()
     icon = RESOURCES / "icons" / "app.ico"
-    if not icon.exists():
-        raise SystemExit(
-            f"app.ico missing ({icon}) — run "
-            f"`python scripts/make_icon.py` first")
     cmd = [
         sys.executable, "-m", "nuitka",
         "--standalone",
@@ -238,58 +250,125 @@ def build_nuitka() -> None:
         "--windows-icon-from-ico", str(icon),
         # Dest mirrors the PyInstaller layout (vaspen/resources next to
         # the module) — the code resolves resources via __file__.
-        f"--include-data-dir={ROOT / 'vaspen' / 'resources'}=vaspen{os.sep}resources",
+        *(f"--include-data-files={src}={src.relative_to(ROOT)}"
+          for src in resources),
         f"--output-dir={ROOT / 'dist'}",
         str(ROOT / "vaspen" / "main.py"),
     ]
-    print(f"Running: {' '.join(cmd)}")
+    print("Building GUI with Nuitka")
     subprocess.run(cmd, cwd=ROOT, check=True)
     print("Build complete → dist/main.dist/")
 
 
-def _tracked_examples(root: Path | None = None) -> list[Path]:
-    """Committed files under examples/ (release == repository).
+def _head_files(root: Path, directory: str) -> dict[Path, str]:
+    """Regular files and their exact blob IDs. Never fall back to the index."""
+    try:
+        listing = subprocess.run(
+            ["git", "ls-tree", "-rz", "--full-name", "HEAD", "--", directory],
+            cwd=root, capture_output=True, check=True).stdout
+        files = {}
+        for record in listing.split(b"\0"):
+            if not record:
+                continue
+            metadata, name = record.split(b"\t", 1)
+            mode, kind, oid = metadata.split()
+            if kind != b"blob" or mode not in (b"100644", b"100755"):
+                continue  # Includes neither links (120000) nor submodules.
+            rel = name.decode("utf-8")
+            if not rel.startswith(directory + "/"):
+                continue  # e.g. an exported source tree inside another repo
+            if any(p in ("", ".", "..") or "\\" in p or ":" in p
+                   for p in rel.split("/")):
+                continue
+            files[root / rel] = oid.decode("ascii")
+        return files
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return {}
 
-    Personal/untracked demo files that happen to sit in the working
-    tree (gitignored local structures) must never ship in the release
-    zip — and neither may a merely STAGED file (the 2026-10-25
-    incident was exactly an over-broad `git add`), so the listing is
-    taken from HEAD's tree, not the index. Fallbacks: the index (repo
-    without commits yet), then everything under examples/ (no git at
-    all, e.g. building from an exported tarball).
-    """
-    root = root or ROOT
-    for cmd in (["git", "ls-tree", "-r", "HEAD", "--name-only",
-                 "--", "examples"],
-                ["git", "ls-files", "--", "examples"]):
+
+def _read_blob(root: Path, oid: str) -> bytes | None:
+    try:
+        return subprocess.run(
+            ["git", "cat-file", "blob", oid],
+            cwd=root, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _reject_links(root: Path, path: Path) -> None:
+    """Reject symlinks and Windows reparse points, including parent dirs."""
+    current = root
+    for part in path.relative_to(root).parts:
+        current /= part
         try:
-            listing = subprocess.run(
-                cmd, cwd=str(root), capture_output=True, text=True,
-                check=True).stdout
-        except (OSError, subprocess.CalledProcessError):
-            continue
-        return [root / rel for rel in listing.splitlines() if rel.strip()]
-    return sorted((root / "examples").rglob("*"))
+            info = current.lstat()
+        except FileNotFoundError:
+            return
+        if (stat.S_ISLNK(info.st_mode) or
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise SystemExit("Release files and directories cannot be links.")
+
+
+def _resource_files() -> list[Path]:
+    """Only known, committed runtime assets may be passed to a packager."""
+    tracked = _head_files(ROOT, "vaspen/resources")
+    files = []
+    for name in PUBLIC_RESOURCES:
+        src = RESOURCES / name
+        _reject_links(ROOT, src)
+        if src not in tracked or not src.is_file():
+            raise SystemExit(f"Cannot verify required resource against HEAD: {name}")
+        # Themes and translations are rebuilt in the working tree.
+        # Images must still be the published artwork.
+        if name.startswith("icons/") and src.read_bytes() != _read_blob(ROOT, tracked[src]):
+            raise SystemExit(f"Icon does not match HEAD: {name}")
+        files.append(src)
+    return files
+
+
+def _example_blobs(root: Path) -> dict[Path, str]:
+    return {
+        path: oid for path, oid in _head_files(root, "examples").items()
+        if not any(part.lower().startswith(("potcar", "potpaw"))
+                   for part in path.relative_to(root).parts)
+    }
+
+
+def _tracked_examples(root: Path | None = None) -> list[Path]:
+    """Paths of eligible examples in HEAD. Unverifiable means no examples."""
+    return list(_example_blobs(root or ROOT))
 
 
 def _bundle_release_files() -> None:
-    """Copy LICENSE/docs/examples into dist/VASPen/.
-
-    The pseudopotential library is never bundled — nothing to exclude
-    there; the resources/potcars dir ships empty by design.
-    """
+    """Include the current guides and a clean snapshot of public examples."""
+    examples = DIST_APP / "examples"
+    _reject_links(DIST_APP.parent.parent, examples)
     for rel in BUNDLED_DOCS:
         src = ROOT / rel
         dst = DIST_APP / rel
+        _reject_links(ROOT, src)
+        _reject_links(DIST_APP, dst)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-    (DIST_APP / "examples").mkdir(parents=True, exist_ok=True)
-    for src in _tracked_examples():
-        if not src.is_file():
-            continue  # git ls-files lists directories too
-        dst = DIST_APP / "examples" / src.relative_to(ROOT / "examples")
+    if "docs/user-guide-en.md" in BUNDLED_DOCS:
+        if __package__:
+            from .manual import render_guides
+        else:
+            from manual import render_guides
+        render_guides(DIST_APP / "docs", _read_version())
+    if examples.exists():
+        # An incremental build may have leftover, no-longer-public examples.
+        if examples.resolve() != DIST_APP.resolve() / "examples":
+            raise SystemExit("Unexpected release examples directory.")
+        shutil.rmtree(examples)
+    examples.mkdir(parents=True)
+    for src, oid in _example_blobs(ROOT).items():
+        data = _read_blob(ROOT, oid)
+        if data is None:
+            continue
+        dst = DIST_APP / src.relative_to(ROOT)
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        dst.write_bytes(data)
 
 
 def _make_zip(version: str, with_mcp: bool = False) -> Path:
@@ -312,7 +391,7 @@ def _make_zip(version: str, with_mcp: bool = False) -> Path:
                     arc = Path("VASPen") / "vaspen-mcp" / \
                         file.relative_to(DIST_MCP)
                     zf.write(file, str(arc))
-    print(f"Release zip → {zip_path}")
+    print(f"Release zip → {zip_path.name}")
     return zip_path
 
 
@@ -327,6 +406,8 @@ def _verify_dist(zip_path: Path, with_mcp: bool = False) -> None:
         internal / "vaspen" / "resources" / "themes" / "light.qss",
         internal / "vaspen" / "resources" / "themes" / "dark.qss",
         internal / "vaspen" / "resources" / "icons" / "app.ico",
+        DIST_APP / "docs" / "user-guide-en.html",
+        DIST_APP / "docs" / "user-guide-zh.html",
         # QtNetwork ships the QLocalServer/QLocalSocket the single-
         # instance (§7.14) and live-bridge (§7.13) features need.
         internal / "PySide6" / "Qt6Network.dll",
@@ -365,15 +446,11 @@ def _frozen_log_path() -> Path:
 
 
 def _smoke_test() -> None:
-    """Launch the built exe and wait for the frozen log to grow — proof
-    the app actually started (main.py logs "VASPen started" at launch).
-
-    Never kills a VASPen.exe that was already running before the test.
-    """
+    """Wait for the startup marker and stop only the test's own process."""
     exe = DIST_APP / "VASPen.exe"
     running = subprocess.run(
         ["tasklist", "/FI", "IMAGENAME eq VASPen.exe", "/NH"],
-        capture_output=True, text=True)
+        capture_output=True, text=True, errors="replace", check=True)
     if "VASPen.exe" in running.stdout:
         raise SystemExit(
             "VASPen.exe is already running — close it before --smoke "
@@ -385,27 +462,28 @@ def _smoke_test() -> None:
     try:
         deadline = time.time() + SMOKE_TIMEOUT_S
         while time.time() < deadline:
-            if log_path.exists() and log_path.stat().st_size > log_size:
-                break
             if proc.poll() is not None:
                 raise SystemExit(
                     f"VASPen.exe exited early with code {proc.returncode}")
+            if log_path.is_file():
+                with log_path.open("rb") as log:
+                    log.seek(log_size)
+                    if b"VASPen started (" in log.read():
+                        break
             time.sleep(1)
         else:
             raise SystemExit(
                 f"No startup log within {SMOKE_TIMEOUT_S}s")
     finally:
-        # /T kills the bootloader's child tree too.
-        subprocess.run(["taskkill", "/T", "/F", "/IM", "VASPen.exe"],
-                       capture_output=True)
+        if proc.poll() is None:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=15)
         try:
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
             raise SystemExit("VASPen.exe did not terminate after taskkill")
 
-    tail = log_path.read_text(
-        encoding="utf-8", errors="replace").splitlines()[-5:]
-    print("Smoke test OK — log tail:\n  " + "\n  ".join(tail))
+    print("Smoke test OK")
 
 
 MCP_SMOKE_TIMEOUT_S = 60

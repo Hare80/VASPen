@@ -205,97 +205,86 @@ def test_delete_active_run_refused(window, project, monkeypatch):
     assert project.runs  # untouched
 
 
-def test_run_local_menu_emits_signal(window, project, monkeypatch):
-    """Emitting the menu signal ALSO reaches the window's real handler
-    (wired at construction) — patch the unconfigured-vasp info box it
-    shows, or the offscreen suite hangs on a live modal."""
-    from PySide6.QtWidgets import QMessageBox
+def test_run_local_review_from_panel_and_menu(window, project, monkeypatch):
+    """The same preflight opens even with no configured installation."""
+    from vaspen.ui.local_run_dialog import LocalRunDialog
 
-    infos = []
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.information",
-        staticmethod(lambda *a, **k: infos.append(a) or QMessageBox.Ok))
+    inspected = []
+
+    def review(dialog):
+        inspected.append(dialog._run_dir)
+        assert not dialog._submit.isEnabled()
+        assert "INCAR" in dialog._inputs.text()
+        assert dialog._home.text() == ""
+        return 0
+
+    monkeypatch.setattr(LocalRunDialog, "exec", review)
     window._adopt_project(project)
     panel = window._project_panel
-    requested = []
-    panel.run_local_requested.connect(requested.append)
+    assert panel.selected_run() == "001-scf"
+    panel._submit.click()
+    window.act_run_local.trigger()
     panel.run_local_requested.emit("001-scf")
-    assert requested == ["001-scf"]
-    assert infos  # the wired handler ran its unconfigured guard
+    assert inspected == [project.run_dir("001-scf")] * 3
+    assert not window._job_manager.jobs()
+    assert project.run_entry("001-scf")["status"] == "inputs-ready"
 
 
-def test_run_local_handler_guards_and_launch(window, project, qtbot,
-                                             monkeypatch, tmp_path):
-    """No vasp_home → info box; configured + fake command → running,
-    vasp.out captured, completion relay flips status via the signal."""
-    import sys as _sys
-    import time as _time
-
-    from PySide6.QtWidgets import QMessageBox
+def test_run_local_launch_and_exit(window, project, qtbot, monkeypatch, tmp_path):
+    """GUI-only mode (bridge disabled) must still persist and display exit."""
+    import sys
+    from vaspen.core import runner
+    from vaspen.ui.local_run_dialog import LocalRunDialog
 
     window._adopt_project(project)
-    infos = []
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.information",
-        staticmethod(lambda *a, **k: infos.append(a) or QMessageBox.Ok))
-    window._on_run_local("001-scf")  # unconfigured → info box
-    assert infos
-
-    from vaspen.utils.config import AppConfig
-    monkeypatch.setattr(AppConfig, "vasp_home",
-                        property(lambda self: str(tmp_path / "vasp")))
-    from vaspen.mcp_server import tools as mcp_tools
-    # bridge off in the suite — bind the project headless-style so the
-    # shared finish_job callback resolves it
-    mcp_tools.PROJECT_REF.set(project)
-    import vaspen.core.runner as runner_mod
-    monkeypatch.setattr(
-        runner_mod, "build_command",
-        lambda home, exe, n: [_sys.executable, "-c", "print('vasp')"])
-    criticals = []
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.critical",
-        staticmethod(lambda *a, **k: criticals.append(a) or QMessageBox.Ok))
-
-    window._on_run_local("001-scf")
+    folder = project.run_dir("001-scf")
+    for name in ("INCAR", "KPOINTS", "POTCAR", "POSCAR"):
+        (folder / name).write_text("test")
+    window._config.vasp_home = str(tmp_path)
+    monkeypatch.setattr(runner, "build_command", lambda *_: [
+        sys.executable, "-c", "import time; print('live', flush=True); time.sleep(.6); print('end')"])
+    monkeypatch.setattr(LocalRunDialog, "exec", lambda self: self._submit.isEnabled())
+    monkeypatch.setattr(window, "_ask_close_with_jobs", lambda *_: "keep")
+    window._project_panel._submit.click()
     assert project.run_entry("001-scf")["status"] == "running"
-    run_dir = project.run_dir("001-scf")
-    qtbot.waitUntil(
-        lambda: (run_dir / "vasp.out").exists(), timeout=10000)
-    qtbot.waitUntil(
-        lambda: project.run_entry("001-scf")["status"] == "done",
-        timeout=10000)
+    assert not window._dock_jobs.isHidden()
+    assert not window.act_run_local.isEnabled()
+    assert window._job_panel._stop.isEnabled()
+    assert window._project_panel._output.isEnabled()
+    qtbot.waitUntil(lambda: (folder / "vasp.out").stat().st_size > 0, timeout=10000)
+    window._refresh_jobs_chip()
+    assert "live" in window._job_panel._tail.toPlainText()
+    qtbot.waitUntil(lambda: window._job_panel._current().get("returncode") == 0)
+    assert "end" in window._job_panel._tail.toPlainText()
+    assert not window._job_panel._stop.isEnabled()
+    assert window.act_run_local.isEnabled()
+    assert window._jobs_chip.isHidden()
+    assert project.run_entry("001-scf")["status"] == "done"
+    assert Project.load(project.root).run_entry("001-scf")["status"] == "done"
+    assert window._project_panel.selected_run() == "001-scf"
 
 
 def test_menu_swaps_run_for_stop(window, project, monkeypatch):
-    """Predicate-driven: a live run shows Stop Job (and emits the stop
-    signal); otherwise Run Locally."""
+    from PySide6.QtWidgets import QMenu
+
     window._adopt_project(project)
     panel = window._project_panel
-    # the signals below are ALSO wired to the window's real handlers —
-    # patch every box those paths can raise before ANY emit
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.warning",
-        staticmethod(lambda *a, **k: 1))  # stop-path no-live-job box
-    monkeypatch.setattr(
-        "vaspen.ui.main_window.QMessageBox.information",
-        staticmethod(lambda *a, **k: 1))  # unconfigured-vasp guard
-    live = {"001-scf": True}
-    panel.set_job_running_predicate(lambda rid: live.get(rid, False))
-    stopped = []
-    panel.stop_job_requested.connect(stopped.append)
-    # emit through the panel signal as the menu action would
-    panel.stop_job_requested.emit("001-scf")
-    assert stopped == ["001-scf"]
-    live["001-scf"] = False
-    started = []
-    panel.run_local_requested.connect(started.append)
-    panel.run_local_requested.emit("001-scf")
-    assert started == ["001-scf"]
-    # the live branch's stop signal reaches the real handler too (the
-    # patched warning box above absorbs its no-live-job message)
-    live["001-scf"] = True
-    panel.stop_job_requested.emit("001-scf")
+    actions = []
+    class _InspectMenu(QMenu):
+        def exec(self, *_):
+            actions.extend(self.actions())
+
+    monkeypatch.setattr("vaspen.ui.project_panel.QMenu", _InspectMenu)
+    panel._tree.setCurrentItem(panel._tree.topLevelItem(1).child(0))
+    pos = panel._tree.visualItemRect(panel._tree.currentItem()).center()
+    panel.set_job_running_predicate(lambda rid: True)
+    panel._on_context_menu(pos)
+    assert any(a.text() == panel.tr("Stop Job") for a in actions)
+    assert not next(a for a in actions if a.text() == panel.tr("Set Status")).isEnabled()
+    actions.clear()
+    panel.set_job_running_predicate(lambda rid: False)
+    panel._on_context_menu(pos)
+    assert any(a.text() == panel.tr("Run Locally…") for a in actions)
 
 
 def test_refresh_preserves_expansion_and_selection(window, project):
@@ -316,12 +305,13 @@ def test_live_refresh_shows_new_files_while_running(window, project,
     class _FakeManager:
         @staticmethod
         def jobs():
-            return [{"run_id": "001-scf"}]
+            return [{"run_id": "001-scf", "pid": 42, "elapsed_s": 2, "nproc": 1,
+                     "run_dir": str(project.run_dir("001-scf")), "command": ["vasp_std"]}]
         @staticmethod
         def stop(run_id):
             return True
         @staticmethod
-        def is_running(run_id):
+        def is_running(run_id, *, run_dir=None):
             return True
 
     asked = []
@@ -341,3 +331,27 @@ def test_live_refresh_shows_new_files_while_running(window, project,
     # teardown closes the window; with the fake manager still attached
     # (monkeypatch undo order), closeEvent must not open a live modal
     assert asked == []
+
+
+def test_output_is_text_and_file_selection_survives_refresh(window, project, monkeypatch):
+    panel = window._project_panel
+    folder = project.run_dir("001-scf")
+    (folder / "vasp.out").write_text("output")
+    window._adopt_project(project)
+    opened = []
+    panel.file_open_requested.disconnect(window._on_open_text_file)
+    panel.file_open_requested.connect(opened.append)
+    row = panel._tree.topLevelItem(1).child(0)
+    row.setExpanded(True)
+    item = next(row.child(i) for i in range(row.childCount())
+                if row.child(i).text(0) == "vasp.out")
+    panel._tree.setCurrentItem(item)
+    panel._on_double_clicked(item, 0)
+    assert opened == [str(folder / "vasp.out")]
+    project.set_run_status("001-scf", "failed")
+    panel.refresh()
+    assert panel._tree.currentItem().text(0) == "vasp.out"
+    assert panel.selected_run() == "001-scf"
+    (folder / "OUTCAR").touch()
+    panel.refresh_live({"001-scf"})
+    assert panel._tree.currentItem().text(0) == "vasp.out"

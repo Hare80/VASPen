@@ -1,14 +1,21 @@
-# DEVELOPMENT.md — VASPen
+# VASPen developer guide
 
 ## 1. Project Overview
 
-**VASPen** is a cross-platform desktop GUI application for VASP (Vienna Ab initio Simulation Package) first-principles calculations. It provides visual structure modeling, input file generation, and job management — similar in scope to Materials Studio, BURAI, and MedeA.
+VASPen is a Python and Qt desktop application for atomic structures, VASP input preparation, calculation projects and local execution. Hare80 maintains the project. The source is distributed under the MIT License.
 
-**Target users:** Computational materials science researchers who use VASP.
+### 0.4.0 release map
 
-**License:** MIT — free and open source.
+| Area | Entry point | Regression tests |
+| --- | --- | --- |
+| Startup and icon loading | `vaspen/main.py`, `ui/brand.py`, `ui/icons.py` | `test_startup_polish.py`, `test_icon_assets.py`, `test_single_instance.py` |
+| Desktop and panels | `ui/main_window.py`, `ui/project_panel.py`, `ui/welcome_page.py` | `test_ui.py`, `test_ui_tools.py`, `test_theme.py` |
+| New Calculation and export | `ui/generate_all_dialog.py`, `core/input_files.py` | `test_calculation_workflow.py`, `test_generate_all.py` |
+| Project persistence | `core/project.py`, `ui/run_editor.py` | `test_project.py`, `test_run_editor.py` |
+| Local VASP jobs | `core/runner.py`, `ui/local_run_dialog.py`, `ui/job_panel.py` | `test_runner.py`, `test_local_run_dialog.py`, `test_job_panel.py` |
+| Distribution and guides | `scripts/build.py`, `scripts/manual.py` | `test_build_release.py`, `test_manuals.py` |
 
----
+Module paths in the table are relative to `vaspen/` unless they start with `scripts/`. The detailed engineering notes below also retain historical design decisions. Use the release map and [user guides](README.md) for current workflows.
 
 ## 2. Tech Stack
 
@@ -17,12 +24,12 @@
 | Language | Python | ≥3.11 | |
 | GUI framework | PySide6 | ≥6.6 | Qt 6.x, LGPL — commercial-friendly |
 | 3D rendering | Qt native OpenGL | (Qt 6) | Hand-written GL 3.3 via QOpenGLWidget — no extra dependency |
-| Structure engine | ASE | ≥3.22 | Reads/writes 100+ structure formats |
+| Structure engine | ASE | ≥3.29 | Reads/writes 100+ structure formats |
 | Materials analysis | pymatgen | ≥2024.1 | VASP I/O, symmetry, band paths |
 | Symmetry | spglib | ≥2.3 | Space group, k-path generation |
 | Numerics | numpy + scipy | ≥1.26 / ≥1.12 | |
 | i18n | Qt Linguist | (part of Qt) | `.ts` → `.qm` workflow |
-| Packaging | PyInstaller → Nuitka | latest | Dev: PyInstaller; Release: Nuitka |
+| Packaging | PyInstaller | ≥6 | Optional Nuitka build |
 | Testing | pytest + pytest-qt | ≥8 / ≥4 | |
 
 ### Key Architecture Decision
@@ -152,7 +159,7 @@ python -m venv .venv
 source .venv/bin/activate
 
 # Install in editable mode with dev dependencies
-pip install -e ".[dev]"
+python -m pip install -e ".[dev,mcp,deploy]"
 
 # Run the application
 python -m vaspen.main
@@ -168,7 +175,7 @@ pytest
 pytest --cov=vaspen
 
 # Update translation files
-pyside6-lupdate vaspen/ -ts vaspen/resources/i18n/vaspen_zh.ts
+python scripts/sync_en_ts.py
 pyside6-lrelease vaspen/resources/i18n/*.ts
 
 # Build Windows executable
@@ -381,7 +388,7 @@ PyVista was also considered (VTK-based) but is heavier and harder to embed in Qt
 
 - **Structure file formats** — resolved through the module-level `resolve_format()` in file_io.py, not ASE's glob matching: extensionless `POSCAR`/`CONTCAR` (any case) and `.poscar`/`.contcar` map to `vasp` on every platform. `FileIO.read` also fixes ASE's CIF reader never setting pbc (cif + full-rank cell → pbc=True); scoped to cif only so xyz molecules round-trip unchanged. The Save As filter advertises `*.vasp *.poscar *.contcar POSCAR CONTCAR` as one VASP entry.
 - **Saving a molecule to a periodic format** (vasp-family / cif) converts the **model in place** (option B, in-place conversion): `MainWindow._ensure_periodic_for()` shows `PeriodicWrapDialog` (vacuum padding, default **5 Å**, range 0.5–50, "remember" checkbox → `periodic_wrap_padding` / `remember_wrap_padding` in QSettings). On OK, `StructureModel.make_periodic(padding)` wraps: cell = diag(bbox extent + 2×padding), atoms shifted so bbox center = cell center (exactly `padding` vacuum on every face), pbc=(T,T,T). Undoable, emits `structure_modified`, camera preserved, filepath NOT reset. Cancel aborts the save.
-- The same flow runs before **Generate All Input Files** (POSCAR + KPOINTS mesh need a cell). Saving to xyz never triggers it.
+- The same flow runs before **New Calculation** (POSCAR + KPOINTS mesh need a cell). Saving to xyz never triggers it.
 - **Slabs** (pbc partially True with a full-rank cell) count as periodic and are never re-boxed. `is_periodic` = `cell.rank == 3 and pbc.any()` (structure.py).
 - **`FileIO.write` stays pure** (no dialogs, no mutation): saving a rank-<3 cell to vasp/cif raises a translatable `ValueError` before any file is created — the UI wrap makes this unreachable in normal flow.
 - **CIF space-group headers (settled 2026-08-16):** the CIF reader sanitizes unusable space-group headers before ASE parses — a number tag (`_symmetry_Int_Tables_number` etc.) valued `0`/`?`/`.`/blank is dropped, and a blank/unknown H-M symbol is rewritten to `'P 1'` (identity database metadata; the file's explicit symmetry operations then define the structure — a `0`-numbered export with its own ops parses exactly). Usable headers pass through byte-identical. Pinned by tests in test_file_io.py.
@@ -413,17 +420,22 @@ Materials Project (MP) integration lets users search and download structures by 
 
 Planned module: `vaspen/core/materials_project.py` (pure logic, no Qt); UI is a modal search/download dialog created fresh per invocation (existing i18n rules in §11.2 apply).
 
-### 7.7 Unified "Generate All Input Files" dialog (settled 2026-08-14)
+### 7.7 New Calculation and input export
 
-Calculate → Generate All Input Files opens one dialog
-(`vaspen/ui/generate_all_dialog.py`) with POSCAR/INCAR/KPOINTS/POTCAR
-tabs; files are written only when its Generate button is clicked
-(output directory chosen inside the dialog). The INCAR/KPOINTS/POTCAR
-tabs embed the **same panels** as the standalone dialogs — each editor
-is now a QWidget panel (`IncarEditorPanel`/`KpointsEditorPanel`/
-`PotcarPanel`) wrapped in a thin QDialog shell that delegates unknown
-attribute lookups to the panel (`__getattr__`), so there is exactly one
-implementation per file type.
+The welcome page, toolbar, Project panel and Calculate menu all enter
+`GenerateAllDialog`. On a periodic structure, individual input shortcuts
+select an editor tab in the same non-modal dialog. INCAR, KPOINTS and
+POTCAR also retain standalone shells for use outside the periodic
+structure workflow. The single-file action validates only the active
+tab and leaves the other drafts intact. NEB POSCAR files travel as a set.
+
+With an open project, the dialog defaults to Project run. Otherwise
+it suggests an output subdirectory in Files only mode. The project
+name preview uses `Project.next_run_id`. Preset changes replace only
+an unmodified suggestion. Language changes must preserve handwritten
+INCAR drafts. Exports are staged by `write_inputs` with rollback on
+replacement errors. `Project.add_run(inputs=...)` publishes a prepared
+directory before exposing an inputs-ready manifest entry.
 
 **Dialog modality (settled 2026-08-14):** the generate dialog is
 **non-modal** (same pattern as the surface dialog) — a modal dialog
@@ -709,53 +721,28 @@ Follow-up review of the 9 commits after the 2026-08-14 review (report:
   `DYNAMIC_LITERALS` with a presence check. Run it after every
   string change.
 
-## 7.8.2 App Icon Policy (settled 2026-08-15 — do not re-litigate)
+## 7.8.2 Icons, startup and high DPI
 
-- **Source artwork** = `vaspen/resources/icons/vaspen_icon.png`
-  (1536×1024, 3:2 landscape, RGBA; committed to the repo — regeneration
-  never depends on a file outside it). It carries a slight global
-  transparency (alpha max 254) and semi-transparent rounded corners;
-  the art floats inside a transparent margin. `make_icon.py`
-  normalizes the alpha channel to 255 at generation time (a pure
-  alpha stretch, spatial pixels untouched — NOT a crop), so the icon
-  renders fully opaque; the committed source stays byte-identical to
-  the original.
-- **The artwork is NEVER cropped and NEVER zoomed.** Square sizes are
-  produced only by letterboxing the ENTIRE source canvas — including
-  the semi-transparent corners — centered on a transparent square
-  canvas. The earlier center-zoom attempts (81d1041, 62e1440, bdd22de)
-  and the About-dialog logo (59a1747) were all reverted by the user.
-  Content loss is a hard failure pinned by `tests/test_icon_assets.py`
-  (letterbox = zero-crop is verified pixel-exact).
-- **`scripts/make_icon.py` is the only regeneration path** (Pillow;
-  letterbox → resize → save). Outputs: `app_16/24/32/48/64/128/256.png`
-  (24 added for Windows small-icon contexts), `app.png` (256×256
-  **square** letterboxed fallback — never the raw 3:2 art, Qt would
-  stretch it), `app.ico` (7 sizes, PNG-compressed entries — PyInstaller
-  re-encodes ICO input into PNG exe resources regardless, verified
-  byte-identical, so PNG is the size-optimal choice). The 1.5 MB
-  source PNG rides along in the PyInstaller dist by design.
-- **Scope: application icon only** (window title bar, taskbar, exe
-  file icon). No toolbar/menu/About icons.
-- **Windows taskbar identity**: AUMID is `"VASPen"` — never versioned
-  (grouping stays stable across upgrades) — and must be set BEFORE the
-  first window is created (`_set_windows_app_id()` in main.py).
-  Explorer binds the taskbar button to the host process when the first
-  window is shown; the previous after-show call was the "icon sometimes
-  displays, sometimes doesn't" bug. The old WM_SETICON/LoadImageW hook
-  was deleted — Qt propagates the window icon to the HWND itself when
-  the icon is set before show. Icon failures are logged, never silently
-  swallowed.
-- `build.py` fails loudly when `app.ico` is missing (run
-  `python scripts/make_icon.py` first).
-- **Frozen layout gotcha**: PyInstaller onedir flattens the entry
-  script to `_internal/main.py` while bundled data keeps the package
-  layout (`_internal/vaspen/resources`) — `__file__`-relative paths
-  resolve wrong when frozen. Icon loading uses `_icons_dir()` in
-  main.py (sys._MEIPASS + package layout when frozen); any new
-  resource-path code must do the same.
+The source image `vaspen/resources/icons/vaspen_icon.png` is the full
+1536 × 1024 canvas. Preserve its transparent margins. `scripts/make_icon.py`
+normalizes the alpha and letterboxes the complete image into a square.
+The ICO contains 16, 24, 32, 48, 64, 128 and 256 px versions. The
+application verifies the decoded PNG sizes and falls back to `app.png`
+or `app.ico`. The original artwork stays in the source checkout.
 
-## 7.9 QSS Theming Policy (settled 2026-08-15 — do not re-litigate)
+Windows uses the stable AppUserModelID `VASPen`. Set it before creating
+Qt windows. Set the application icon before showing the startup screen
+and explicitly set the main window icon. In PyInstaller builds,
+`_icons_dir()` resolves the package assets under `sys._MEIPASS`.
+
+Keep the startup screen independent of NumPy, ASE and the main
+window import. Paint it before importing the scientific stack.
+Library-specific import costs belong to the operation that uses them.
+`ui/icons.py` renders fixed vector paths into multi-resolution Qt icons
+with explicit disabled-state colors. Check control contrast, arrows,
+title buttons and the crystal frame in both themes.
+
+## 7.9 QSS Theming Policy
 
 - **Two themes, "light" and "dark"** (no system-follow — user choice).
   Default light. **Both run on Qt "Fusion" style + QPalette +
@@ -813,58 +800,18 @@ Follow-up review of the 9 commits after the 2026-08-14 review (report:
   clamping); every theme-mutating test restores "light" — the
   QApplication is session-wide.
 
-## 7.10 Welcome Page Policy (settled 2026-08-15 — do not re-litigate)
+## 7.10 Welcome page and editing workspace
 
-- **`vaspen/ui/welcome_page.py`** (WelcomePage, context in i18n): title
-  + tagline, recent-files list, New Structure / Open / Browse buttons,
-  drag-and-drop hint. Standard scope — user chose it over an
-  examples-section variant.
-- **Interaction (user-decided, do not re-litigate)**: a click SELECTS
-  a recent file; **double-click or Enter opens it** (`itemActivated`).
-  **Open = opens the SELECTED recent file** (no dialog; disabled when
-  nothing is selected — `selected_file()` drives it). **Browse... =
-  the standard file dialog** (same `_on_open` as the File menu /
-  toolbar). A small "Double-click to open a file" hint sits under the
-  list.
-- **Central stack**: `MainWindow._central_stack` = QStackedWidget
-  (index 0 welcome page, index 1 viewport), replacing the plain
-  viewport slot in `_central_layout`; the edit toolbar's
-  `insertWidget(0, …)` is unaffected. `window._viewport` keeps its
-  attribute name (tests depend on it).
-- **Visibility keyed on the MODEL**: `_update_welcome_visibility()`
-  shows the welcome page iff `self._structure.n_atoms == 0` — NEVER on
-  viewport buffers, which previews (slab/NEB frames) replace
-  temporarily. Called from `_on_structure_loaded`,
-  `_on_structure_modified` (all atoms can be deleted) and once at the
-  end of `__init__`. `_on_new` sets index 1 INLINE (the helper would
-  select the welcome page for an empty model — New is an explicit
-  empty session, not a return to the welcome page).
-- **The viewport's own empty-state overlay** ("Open a structure file
-  to begin…") is KEPT — still needed when the viewport shows a
-  temporary/empty preview scene; it simply never paints while hidden
-  behind the welcome page.
-- **Recent files refresh**: `_update_recent_ui()` refreshes BOTH
-  surfaces (File menu + welcome list) and replaces the old
-  `_update_recent_menu()` call sites (open, save-as, retranslate,
-  clear); the menu-bar creation call stays menu-only (the welcome
-  page does not exist yet there — it is seeded in
-  `_create_central_widget`).
-- Welcome buttons reuse `_on_new` / `_on_welcome_open` /
-  `_on_open` (Browse); list activation reuses `_open_file`. Zero new
-  QSS rules — the page composes from the theme palette + existing
-  selectors; the title font is set in code (`QFont`, not QSS — the
-  no-font-rules policy covers QSS only).
-- **New Structure semantics (settled)**: New is an explicit empty
-  SESSION — it enters the viewport workspace (the viewport's own
-  empty-state overlay takes over), skips the discard-confirm when
-  `n_atoms == 0` (nothing to discard — asking on the welcome page was
-  noise), and the welcome page returns when the model is emptied
-  again (delete-all).
-- i18n: WelcomePage context is in `CHECKED_MODULES`
-  (tests/test_i18n.py); the page is persistent → changeEvent +
-  `_retranslate()` per §11.2.
-- CLI file open briefly shows the welcome page before the file loads
-  (window shows before `_open_file`) — accepted quirk.
+The central stack contains `WelcomePage` and `Viewport3D`. The home
+screen hides inactive editing tools and restores the workspace's
+previously visible docks when a structure opens. Do not persist these
+temporary changes as user-closed docks. An explicit New Structure enters
+the editing workspace even though its model is initially empty.
+
+A single click selects a recent item. Double-click and Enter open it.
+Open acts on the selected file. Browse shows a file dialog. Preserve
+selection by path when lists refresh. Recent lists display names, with
+the full location in a tooltip. The two sections stack on narrow windows.
 
 ### 7.11 MCP Server (settled 2026-10-02 — do not re-litigate)
 
@@ -988,7 +935,7 @@ directly over stdio. Purely additive: the UI layer is untouched, and
   surface as `TypeName: message` ToolErrors (by design — the AI
   self-corrects). Gated by `AppConfig.mcp_allow_run_python` (default
   True — same trust level as the AI client's file access; the
-  Settings dialog has the toggle). 25 tools in total.
+  Settings dialog has the toggle). The server self-test reports the registered tool count.
 
 ### 7.12 External file-change detection (settled 2026-10-02 — do not re-litigate)
 
@@ -1085,9 +1032,8 @@ running window and exits.
 - **Channel**: `vaspen/ui/single_instance.py` — `QLocalServer`/
   `QLocalSocket` named pipe "VASPen" (per-user namespace), one JSON
   line `{"path": ... | null}`. `main()` calls
-  `forward_to_running(filepath)` right after the QApplication exists;
-  True → log + `return 0`, False → this process becomes the instance
-  and `MainWindow._setup_single_instance()` listens.
+  `_claim_instance()` after creating the application. It serializes
+  the probe/listen step and queues file handoffs during startup.
 - **Deliberately independent of the MCP live bridge**: the handoff
   works with the bridge disabled; the pipe needs no token (same-user
   namespace, the user is at the keyboard).
@@ -1126,15 +1072,14 @@ atomate2-style openness — no binary database, git/AI-navigable)::
   is a label set by user/AI; at most callers may show file-existence
   hints. Do not add OUTCAR/OSZICAR parsing here.
 - **GUI**: `ProjectPanel` (left dock, `dock_project`; Structures/Runs
-  tree, status labels stay in canonical English — they are manifest
-  identifiers). File menu: New/Open/Close Project + Recent Projects
+  tree, localized status labels and canonical manifest identifiers). File menu: New/Open/Close Project + Recent Projects
   (max 8). Double-click opens through `_open_file` (standard open
   semantics). `add_structure` requires the model to have a source
   FILE (save first — prompted, not silent). Run CREATION from the
-  GUI: the Generate All dialog's "Current project (new run)"
+  GUI: the New Calculation dialog's "Project run"
   destination (P2 below); the panel's run context menu also deletes
   runs (P2 below).
-- **MCP** (38 tools total): `open_project` (bridge: adopts the project
+- **MCP** (project tools): `open_project` (bridge: adopts the project
   INTO the window via `_adopt_project`), `get_project`,
   `add_structure_to_project`, `create_run` (writes the standard four
   inputs via the shared `_write_input_set`, provenance card with
@@ -1166,7 +1111,7 @@ atomate2-style openness — no binary database, git/AI-navigable)::
   .json suffix must NOT classify as a structure, or _open_file feeds
   a non-ASE file to ASE and hangs), then structure (POSCAR/CONTCAR →
   3D), else reveal in Explorer. `TextViewerDialog` previews text
-  read-only, head-truncated at 512 KB (WAVECAR/CHGCAR are never
+  read-only, showing the last 512 KiB (WAVECAR/CHGCAR are never
   loaded wholesale) with a Show-in-Explorer button. MCP:
   `read_run_file(run_id, filename, max_bytes)` returns RAW file text
   (traversal-guarded, truncated) — reading raw text is not parsing;
@@ -1187,7 +1132,7 @@ atomate2-style openness — no binary database, git/AI-navigable)::
   1100x800, geometry remembered (QSettings).
 - **P2 (2026-10-24) — GUI run creation, NEB endpoints, run deletion**:
   `GenerateAllDialog` takes `project_provider`; destination radios
-  "Current project (new run)" (editable run name) vs "Folder" appear
+  "Project run" (editable run name) vs "Folder" appear
   only when wired — the main window passes `lambda: self._project`,
   refreshes the panel on the dialog's `run_created(run_id)`, and closes
   the dialog on project close. Project mode registers the structure
@@ -1234,52 +1179,21 @@ atomate2-style openness — no binary database, git/AI-navigable)::
   with the real directory name mapped beside the display label
   (MenuButton has no item data).
 
-### 7.16 Publish isolation — no personal data in pushes or releases
-(settled 2026-10-25 — do not re-litigate)
+### 7.16 Publication checklist
 
-**What is published (git push, GitHub release zips) must contain
-nothing of the owner's personal data: no calculation projects, no
-personal structure files, no user configuration, no real machine
-paths or project names.** Origin: the 2026-10-25 audit — an over-broad
-`git add` had swept three personal `examples/Fe3O4*` files into an
-unpushed commit (against an explicit "don't commit" instruction), and
-the PUBLISHED v0.3.0 zip had shipped them because the build copied
-the whole on-disk `examples/` directory. Both were scrubbed that day.
-
-Rules:
-
-- **Release ≡ repository.** `build.py` bundles only git-TRACKED
-  files (`_tracked_examples` via `git ls-files`; full-tree fallback
-  only outside a git repo). Anything gitignored or untracked in the
-  working tree can never reach a zip. Do not loosen this.
-- **Personal demo structures stay untracked + gitignored**
-  (`examples/Fe3O4_*.vasp`, `examples/Fe3O4_*.xyz`, `examples/h2o.xyz`
-  and any future personal file). Never `git add -A` over a worktree
-  that contains them — stage explicitly.
-- **User configuration never becomes a file in app/repo folders**:
-  QSettings (§7.4) resolves to the OS registry/INI store outside the
-  tree, so a running copy never writes user data (recent files,
-  projects, geometry) into `dist/` or the repo. Keep it that way.
-- **Code, tests and docs use neutral fabricated paths and names**
-  (`D:/calc/demo-a`), never real user paths or real project names
-  (the welcome-page tests once mirrored the owner's projects dir —
-  rewritten out of history).
-- **Pre-publish audit (every release; before any push that touched
-  `examples/` or docs):** (1) audit the zip for personal filenames;
-  (2) `git grep` the tracked tree for personal patterns (user name,
-  real paths, project names); (3) pickaxe the unpushed range
-  (`git log origin/main..HEAD -S"<pattern>"`) — if anything leaked
-  into unpushed history, REWRITE that range before pushing
-  (established: `git filter-branch --tree-filter` over
-  `origin/main..HEAD`; also delete `refs/original/*` backups).
-  Pushed history is never rewritten without the owner's explicit
-  decision.
-- **A published release asset that leaks is the owner's call to
-  replace** — prepare the scrubbed local zip first (surgical
-  entry-removal keeps everything else byte-identical), then the owner
-  re-uploads on GitHub.
-- **Commit author identity is the owner's metadata** — agents never
-  scrub or alter it silently.
+- Review the staging area, contributor metadata and all outgoing commits.
+  Keep machine paths, private project names, credentials, local settings,
+  VASP installations, pseudopotentials and personal structures out of Git.
+- Stage specific files. The examples directory ignores new files by
+  default. Review a proposed public example before tracking it explicitly.
+- Use synthetic data, an isolated QSettings store and the published
+  examples for documentation screenshots. Check every screenshot visually.
+- Run the test suite and build from a Git checkout. Compare the ZIP
+  contents with the documented file list. Test startup and both offline
+  guides before distributing. Publish the SHA-256 checksum next to the ZIP.
+- A release is a separate operation from building the local artifacts.
+  Do not change published history or replace releases without explicit
+  authorization from the maintainer.
 
 ### 7.17 Local VASP execution (settled 2026-10-25 — do not re-litigate)
 
@@ -1293,12 +1207,24 @@ mpiexec. `vasp_home` / `vasp_executable` / `vasp_nproc` are AppConfig
 settings — NO machine path is ever hardcoded (§7.16). Jobs run IN
 PLACE in the run dir; stdout+stderr → `vasp.out` (in the panel's
 text-viewer whitelist); `stop` kills the process TREE (taskkill /T).
-`JobManager` is per-process; MCP `submit_run`/`list_jobs`/`stop_job`
-(38 tools) spawn DETACHED and return immediately — a monitor thread
-writes the status via `finish_job` (project resolved AT completion;
-deleted runs tolerated). The GUI installs a `JobManager` subclass into
-`tools.JOB_MANAGER` (the LiveProjectRef pattern) whose completion hook
-queues a signal to the main thread (panel refresh + status bar).
+
+**Local workflow (2026-12-20).** The GUI and MCP `submit_run` share
+`missing_inputs` and `launch_run`. The input check inspects only the
+input files, including NEB image paths and explicit KSPACING in INCAR.
+The project panel and New Calculation dialog open `LocalRunDialog` for
+review. Per-run overrides leave executable and rank defaults alone.
+The GUI installs a `JobManager` subclass into `tools.JOB_MANAGER` so
+bridge submissions and manual submissions appear in the same
+`JobPanel`. A launch opens the panel. Live rows show elapsed time,
+PID and the raw tail of `vasp.out`. Keep the raw preview bounded and
+make no estimate of convergence or percent complete.
+
+Each launcher tracks its own jobs and reserves the run ID through
+exit write-back. `finish_job` updates the project that launched the job,
+including when the window has switched projects. The monitor reports
+completion to the GUI using queued signals. `list_jobs` and `stop_job`
+apply to this launcher. GUI stop requests run off the UI thread and
+check the original PID. Closing with Stop waits for write-back.
 **Status ownership (2026-10-25)**: `running` is set ONLY by the
 launcher (manual writes refused), manual `done` requires outputs on
 disk (CONTCAR/OSZICAR anywhere — file existence, never parsed);
@@ -1308,7 +1234,7 @@ reset). Executor paths write with `source="executor"` and bypass the
 rules; manual entry points (panel menu — which hides "running" and
 greys output-less "done" —, run-editor combo, MCP `set_run_status`)
 additionally refuse while a live local job exists. The run editor
-disables its status combo for a run that IS running.
+locks input editing and its status combo while marked running.
 Jobs are tracked by the LAUNCHING process — keep the GUI/MCP session
 alive to receive the write-back; a dead launcher leaves the
 calculation running with its label stuck at "running"
@@ -1433,91 +1359,66 @@ def test_open_poscar(qtbot, tmp_path):
 
 ### 9.3 Manual Testing
 
-- 3D rendering quality (visual inspection)
-- File format compatibility with real VASP output files
-- Cross-platform: the full pytest suite is verified on Windows
-  (primary, Python 3.13) AND Ubuntu 24.04 / WSL2 (Python 3.12) — one
-  expected skip (the Windows-only shell32 icon test). Frozen builds
-  remain Windows-only; Linux runs from source.
+Check both interface languages and themes at normal and high DPI.
+Verify application and window icons, startup and second-launch handoff,
+editor layout, folder export and run creation. For a real calculation
+use a new temporary project and a licensed local installation. Keep
+the installation and all outputs outside the source checkout.
 
----
+## 10. Build and packaging
 
-## 10. Build & Packaging
+Run from the root of a Git checkout on Windows.
 
-### 10.1 Development
-
-```bash
-python -m vaspen.main     # Run from source
+```powershell
+python -m pip install -e ".[dev,mcp,deploy]"
+python -m pytest -q
+python scripts/build.py --with-mcp --smoke
 ```
 
-### 10.2 PyInstaller (quick build, dev use)
+The PyInstaller build supplies the app and optional console server.
+`scripts/build.py` checks a fixed list of public icons, translations and
+themes. Public examples come from regular Git blobs in HEAD. Staged
+changes, local additions, links and test pseudopotentials are excluded.
+The ASE hook keeps its runtime data without distributing test fixtures.
 
-`python scripts/build.py` is the canonical path (also collects ASE/
-pymatgen data that the bare command below misses). The bare equivalent:
+Update `pyproject.toml` and `vaspen/__init__.py` together. The Windows
+file version, folder documentation and release ZIP use this version.
+The default build refreshes `dist/VASPen/` and the optional
+`dist/vaspen-mcp/`. Keep calculations elsewhere. The smoke check
+waits for the GUI startup log marker and only targets its test PID.
+An alternative Nuitka path is available via `--nuitka`.
 
-```bash
-pyinstaller --name VASPen \
-    --windowed \
-    --icon vaspen/resources/icons/app.ico \
-    --add-data "vaspen/resources;vaspen/resources" \
-    vaspen/main.py
-```
+### 10.1 Manuals
 
-(The add-data dest must mirror the package layout — `vaspen/resources`,
-not `resources` — the code resolves resources via `__file__`.)
-
-**Release pipeline (settled 2026-08-16):** `scripts/build.py` now does
-the full release steps after the PyInstaller build (Nuitka branch
-unchanged): generates the Windows VERSIONINFO file from
-`vaspen/__init__.py __version__` (single source of truth, written to
-gitignored `build/version_info.txt`, passed via `--version-file`;
-`--specpath build` keeps the root clean); copies LICENSE + README +
-both user guides + `examples/` into `dist/VASPen/` (zip must be
-self-contained; MIT text travels with the binary; the pseudopotential
-library is never bundled); zips it as `dist/VASPen-v<version>-win64.zip`
-with a single top-level `VASPen/` folder; verifies the key files exist
-(hard fail). `python scripts/build.py --smoke` additionally launches
-the exe, waits (≤90 s) for the frozen log
-(`%LOCALAPPDATA%\VASPen\vaspen.log`) to grow with the startup line,
-then `taskkill /T /F` — it aborts if a VASPen.exe was already running
-(never kills a live session).
-
-### 10.3 Nuitka (optimized build, release use)
-
-```bash
-python -m nuitka --standalone --windows-console-mode=disable \
-    --enable-plugin=pyside6 \
-    --windows-icon-from-ico=vaspen/resources/icons/app.ico \
-    --include-data-dir=vaspen/resources=vaspen/resources \
-    --output-dir=dist \
-    vaspen/main.py
-```
-
-**Important:** The pseudopotential library is NEVER bundled — users configure its path in Settings.
-
----
+Edit both Markdown guides in `docs/`. Their illustrations live under
+`docs/media/`. The distribution copies the guides and ten reviewed
+screenshots, then `scripts/manual.py` generates two HTML files with
+embedded images and local navigation. Python Markdown is a build-time
+dependency. Pressing F1 resolves the appropriate file in the bundle.
+Source checkouts fall back to the Markdown files.
 
 ## 11. Internationalization (i18n)
 
 ### 11.1 Workflow
 
-1. Wrap all user-visible strings in `self.tr("...")`.
-2. Generate `.ts` files: `pyside6-lupdate vaspen/ -ts vaspen/resources/i18n/vaspen_zh.ts`
-3. Open `.ts` in Qt Linguist, fill translations.
-4. Compile: `pyside6-lrelease vaspen/resources/i18n/*.ts`
-5. Load `.qm` at startup via `QTranslator`.
+Keep user-facing text in `self.tr()`. Update the matching context in
+`vaspen/resources/i18n/vaspen_zh.ts`, then regenerate the English
+mirror and compile both files.
 
-**Warning (2026-08-13):** `pyside6-lupdate`'s Python extractor is broken in
-this environment (silently extracts 0 strings and marks all existing
-entries `type="vanished"`). Do NOT run it here — edit the `.ts` files by
-hand, then `pyside6-lrelease` (via `.venv/Scripts/python.exe
-.venv/Scripts/pyside6-lrelease.exe`). Also note: dynamic strings via
-`QCoreApplication.translate("FileIO", label)` are not statically
-extractable; the FileIO context is maintained by hand in the `.ts` files.
+```powershell
+python scripts/sync_en_ts.py
+pyside6-lrelease vaspen/resources/i18n/vaspen_zh.ts vaspen/resources/i18n/vaspen_en.ts
+python -m pytest -q tests/test_i18n.py
+```
+
+The Python extractor has previously marked valid translations as
+vanished. Maintain the Chinese source by hand. Add persistent widgets
+to the literal-parity test and handle LanguageChange without rebuilding
+user edits.
 
 ### 11.2 Language Switching (live — no restart)
 
-`MainWindow` owns the `QTranslator` and loads it in `__init__` (before UI creation).
+`MainWindow` owns the `QTranslator` initialized at startup or by its constructor.
 Switching = reload the `.qm` + re-install the translator; Qt then posts
 `QEvent.LanguageChange` to all widgets (we also broadcast it explicitly via
 `app.allWidgets()`). `MainWindow.changeEvent()` catches it and calls
@@ -1585,8 +1486,10 @@ English (`en`). Chinese (`zh`) available via View → Language menu.
 - [x] PyInstaller Windows build
 - [x] User documentation
 
-### v0.4 — AI integration
-- [x] Headless MCP server (`vaspen-mcp`, 25 tools over the core layer, §7.11)
+### v0.4 — Desktop workflow, projects and MCP
+- [x] Unified task and file export window, preflight and live job panel
+- [x] Startup feedback, high-DPI controls and illustrated offline guides
+- [x] Headless MCP server (`vaspen-mcp`, stdio tools over the core layer, §7.11)
 - [x] `scripts/build.py --with-mcp` optional console exe in the release zip
 - [x] render_preview (2D projection → MCP image content) + run_python escape hatch (Settings-gated)
 - [x] GUI external file-change detection with reload prompt (§7.12)

@@ -1,287 +1,172 @@
 # VASPen User Guide
 
+**Version 0.4.0** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
+
 ## 1. Introduction
 
-VASPen is a cross-platform desktop GUI for [VASP](https://www.vasp.at)
-first-principles calculations. It provides visual 3D structure modeling,
-surface/slab building, and generation of the four VASP input files
-(POSCAR, INCAR, KPOINTS, POTCAR), plus a NEB (nudged elastic band)
-workflow — everything you need between "I have a crystal structure"
-and "I can submit a job".
+Use VASPen to inspect and edit atomic structures, prepare VASP inputs and run calculations on your computer. Start with the diamond example in section 4. Section 13 covers file export and section 18 covers local execution.
 
-Version 0.3.0 is the first packaged Windows release. VASPen is free
-and open source (MIT License); the source code lives at
-<https://github.com/Hare80/VASPen>.
+| Goal | Where to start |
+| --- | --- |
+| Open a structure | Click **Browse** on the welcome page or drop the file onto the window |
+| Prepare a calculation | Click **New Calculation…** on the welcome page, main toolbar or Project panel |
+| Save one file | Go to the relevant tab and click its **Save** button, for example **Save INCAR…** |
+| Export the input set | Choose **Files only**, check the output folder and click **Export Files** |
+| Prepare a run for later | Choose **Project run** and click **Create Run** |
+| Run now | Click **Create and Run Locally…**, review the settings and click **Start calculation** |
+| Find an active job | Click the running count in the status bar or use **View → Local Calculations** |
 
 ## 2. System Requirements
 
-**Windows release (recommended):**
-
-- Windows 10 or 11, 64-bit
-- ~1 GB of free disk space (the unpacked bundle)
-- A graphics driver supporting OpenGL 3.3 (any driver from the last
-  decade)
-- No Python installation required — the bundle is self-contained
-
-**Running from source** (developers, Linux users):
-
-- Python ≥ 3.11
-- PySide6 ≥ 6.6, ASE ≥ 3.29, pymatgen ≥ 2024.1, spglib ≥ 2.3,
-  NumPy ≥ 1.26, SciPy ≥ 1.12
-- See the repository `README.md` for instructions
+- Windows 10 or 11, 64-bit. Allow at least 1 GB for the application and unpacking, plus space for your calculation outputs.
+- A graphics driver supporting OpenGL 3.3. The Windows distribution includes its own runtime.
+- Source installations require Python 3.11 or later. See `README.md` for dependencies and installation commands. Linux users should run from source.
+- You can model structures and prepare POSCAR, INCAR and KPOINTS without VASP. To generate POTCAR, supply your own pseudopotential library. Local execution requires a working VASP installation. Both are distributed separately from VASPen.
 
 ## 3. Download & Run
 
-1. Go to <https://github.com/Hare80/VASPen/releases> and download
-   `VASPen-v0.3.0-win64.zip`.
-2. Unzip it anywhere you like. You get one folder, `VASPen/`,
-   containing `VASPen.exe` and an `_internal/` folder.
-   **Keep `VASPen.exe` and `_internal/` together** — the program will
-   not start without it. Moving the exe alone breaks the installation.
-3. Double-click `VASPen.exe`.
+1. Obtain the appropriate Windows ZIP from [GitHub Releases](https://github.com/Hare80/VASPen/releases) or use a local build.
+2. Extract the entire `VASPen/` folder. Keep `VASPen.exe`, `_internal/`, `docs/` and `examples/` together. Create a shortcut if you want to launch the program from your desktop.
+3. Double-click `VASPen.exe`. The startup window shows the current loading phase and closes automatically when the workspace is ready.
+4. Check the version under **Help → About VASPen**. **Help → User Guide** or F1 opens the local guide in the interface language. You can also open `docs/user-guide-en.html` directly.
 
-Notes:
+Before upgrading, wait for your jobs to finish and close the previous version. Extract the new version to a fresh folder. An additional launch normally brings the existing window forward. If you see an older interface, check the version first. Windows builds are unsigned. Verify the source and compare any checksum supplied with the release.
 
-- No installer, no registry dependencies — "portable" software.
-  Updating means replacing the whole folder.
-- Your settings (language, theme, recent files) are stored outside the
-  program folder, so they survive updates.
-- The exe is not code-signed. On first run Windows SmartScreen may
-  show a warning: click **More info → Run anyway**. Only run downloads
-  from the official GitHub repository.
-- Linux: run from source (see §2); the release zip is Windows-only.
+![The welcome page showing recent projects, files and the New Calculation action](media/home-en.png)
 
 ## 4. Quick Start
 
-1. **Set up your pseudopotential library** (needed for POTCAR
-   generation only): Edit → Preferences → *Pseudopotential Library* →
-   set the library root (see §13.3).
-2. **Open a structure**: File → Open, or drag a structure file onto
-   the window. Structure files ship with the source repository in the
-   `examples/` folder.
-3. **Explore it in 3D**: left-drag to rotate, right-drag to pan, wheel
-   to zoom.
-4. **Build a slab**: Tools → Cleave Surface → choose Miller indices,
-   layers and vacuum → OK (see §8).
-5. **Generate inputs**: Calculate → Generate All Input Files → choose
-   a task (e.g. SCF) → set an output directory → **Generate**. The
-   four files are written to that directory (see §13).
+Try the bundled `C_diamond.vasp` structure. Use a new folder outside the application directory for the project.
+
+1. Click **New Project** on the welcome page. Choose an empty folder and name the project `Diamond`.
+2. Click **New Calculation…**. With no structure loaded, a file picker opens first. Select `examples/C_diamond.vasp`. If a model is already open, VASPen uses that model.
+3. Keep **SCF (Static)**. The suggested name is `scf-C_diamond`. The first run will go into `runs/001-scf-c-diamond`. Edit the name or use the curved arrow to restore the suggestion.
+4. Review POSCAR, INCAR, KPOINTS and POTCAR. If you have no library yet, you can save the other three inputs. The launch review will identify the missing POTCAR.
+5. Click **Create Run**. The Project panel selects the new run. Expand the row and double-click a file to inspect it.
+6. To calculate locally, select the run and click **Run Locally…**. Review the installation folder, executable and MPI rank count, then click **Start calculation**. See section 18 for details.
+
+If you just need the files, select **Files only** in step 3 and choose a destination. Switching destinations preserves the current edits.
 
 ## 5. Interface Tour
 
+![The diamond structure in the editor with project, measurement and property panels](media/workspace-en.png)
+
 ### Menus
 
-| Menu | Contents |
-|------|----------|
-| **File** | New Structure (Ctrl+N), Open (Ctrl+O), Save (Ctrl+S), Save As (Ctrl+Shift+S), Export as POSCAR, Recent Files (10 entries, clearable), Quit |
-| **Edit** | Undo (Ctrl+Z), Redo (Ctrl+Y / Ctrl+Shift+Z), Select All (Ctrl+A), Select None, Invert Selection, Select Neighbors, Select Connected, Freeze, Unfreeze, Bond Order (Single/Double/Triple/Aromatic), Auto Detect Bonds (off by default), Preferences |
-| **View** | Reset View, Display Style (Ball & Stick / Space Filling (CPK) / Wireframe), Show Unit Cell, Atom Labels, Display Options, Language (English / 中文), dock toggles (Structure / Measurements / Properties) |
-| **Calculate** | Generate INCAR, Generate KPOINTS, Generate POTCAR, Generate All Input Files |
-| **Tools** | Cleave Surface, Supercell, Wrap in Periodic Cell, Re-box Slab, Edit Lattice, Find Symmetry |
-| **Help** | About VASPen, About Qt |
+| Menu | Common actions |
+| --- | --- |
+| File | New structure, open, save, save as, export POSCAR, projects and recent items |
+| Edit | Undo, redo, atom selection, freezing, bond orders, bond detection and preferences |
+| View | Reset view, display style, unit cell, atom labels, display options, language and panels |
+| Calculate | New calculation, run locally and shortcuts to the INCAR, KPOINTS and POTCAR tabs |
+| Tools | Cleave surface, supercell, wrap in periodic cell, re-box slab, edit lattice and symmetry |
+| Help | Local guide, application version and Qt information |
 
-**Reload on external changes:** while a file is loaded, VASPen watches
-it on disk. If another program modifies it (a text editor, a script,
-or the VASPen MCP server), the view reloads automatically — if you
-have unsaved changes, VASPen asks first, because reloading discards
-them.
+Use Ctrl+O to open a structure, Ctrl+Shift+O to open a project, Ctrl+S to save, Ctrl+Shift+S to save as, Ctrl+Z to undo and Ctrl+Y to redo.
 
 ### Toolbars
 
-- **Main toolbar**: New, Open, Save, Generate All, Cleave Surface,
-  Supercell, Reset View.
-- **Edit toolbar**: Select, Add Atom (element shortlist + full
-  periodic-table picker), Move, Rotate, Delete, Create Bond, Freeze,
-  Unfreeze, Detect Bonds, Distance, Angle, Dihedral, view-direction
-  presets (Front/Back/Left/Right/Top/Bottom), Undo, Redo.
+The main toolbar provides file operations, calculation setup, local execution, surface and supercell tools, view reset and preferences. Hover over an editing icon above the 3D view for its name and instructions. The tools wrap onto a second row in a narrow window.
 
-### Docks & status bar
+### Docks and status bar
 
-- **Structure tree** (left): atom list and cell parameters, kept in
-  sync with the selection.
-- **Measurements** (right): the distance/angle/dihedral list.
-- **Properties** (right): per-atom element, position, fixed flag,
-  magnetic moment (MAGMOM) and composition, plus charge/force/velocity
-  display.
-- **Status bar**: atom count and formula, cell parameters a/b/c/α/β/γ.
-
-Any closed dock can be re-opened from the View menu.
+- **Structure** shows the unit cell and atom table. Selection is shared with the 3D view. Trailing zeros are hidden in the table. Hover over a coordinate to see six decimal places.
+- **Project** lists structures, runs and files. **Properties** lets you edit the selected atom's element, position, constraints and initial magnetic moment. **Measurements** lists distances, angles and dihedrals.
+- The status bar shows feedback, atom count and unit-cell information. **Local Calculations** opens when a process starts. Closing this panel leaves the calculation running. Use the **View** menu to reopen a panel.
 
 ### Welcome page
 
-When no structure is loaded, a welcome page shows a **projects
-section** (recent projects — click selects, double-click or Enter
-opens — plus New Project... / Open Project... buttons) above the
-recent files. **Click selects a recent file; double-click (or Enter)
-opens it**; Open opens the selected file; Browse opens the standard
-file dialog. You can also drag & drop a file onto the window at any
-time.
+The application hides inactive editing controls on the welcome page. Click a recent item to select it. Double-click or press Enter to open it. **Open** acts on the selected recent file. **Browse** opens a file picker. **New Structure** enters an empty editing workspace.
+
+VASPen watches the loaded structure for changes made by other programs. If you have unsaved edits, decide whether to keep them before reloading the file.
 
 ## 6. 3D Viewport
 
-| Mouse | Action |
-|-------|--------|
-| Left-drag | Rotate the camera |
-| Right-drag / middle-drag | Pan |
-| Wheel | Zoom — completely free: the camera may pass through atoms and the cell frame; atoms fade out as they get very close to the camera |
-| Click on an atom | Select it |
-| Ctrl/Shift + click | Add/remove from the selection |
-| Shift + drag (in Select mode) | Box-select atoms |
-| Esc | Cancel the active Move/Rotate operation |
+| Gesture | Effect |
+| --- | --- |
+| Left drag | Rotate the view while in Select mode |
+| Right or middle drag | Pan |
+| Mouse wheel | Zoom. Atoms fade near the camera |
+| Click an atom | Select the atom |
+| Ctrl or Shift and click | Adjust the current selection |
+| Shift and drag in Select mode | Box-select atoms |
+| Esc | Cancel an active move or rotation |
 
-Other notes:
+The viewport uses orthographic projection. Use the **View** button to look along a world axis. **Reset View** fits the structure to the window. In-place edits generally preserve the view.
 
-- The projection is **orthographic** (no perspective distortion).
-- **Default view on open**: periodic structures open with the c-axis
-  on top (b up, a left); molecules open in a 45°/30° isometric view.
-- **Reset View** (toolbar / View menu) re-fits the camera.
-- In-place edits (supercell, cleave, add/delete atoms) preserve the
-  camera.
-- The View menu toggles the unit-cell frame, atom labels, and the
-  display style; Display Options opens the render settings dialog
-  (colors, background, atom radii) with live preview.
-- Clicking a selected bond shows its length; the Measurements tools
-  (Distance/Angle/Dihedral) add entries to the Measurements dock.
+**View → Display Options** lets you preview background, lighting and atom-radius changes. The View menu also offers ball-and-stick, space-filling and wireframe styles. For a distance, angle or dihedral, select the tool and click two, three or four atoms in order. Measurements follow coordinate changes and disappear when a referenced atom is deleted.
 
 ## 7. Structure Editing
 
-Editing tools live in the Edit toolbar (or the Edit menu). Click a
-tool to activate it; click Select (or Esc) to return to browsing.
+| Tool | How to use it |
+| --- | --- |
+| Select | Click or box-select. The Edit menu also offers invert, neighbor and connected selections |
+| Add Atom | Pick an element from the shortlist or periodic table and click to place it |
+| Move and Rotate | Drag selected atoms, check the result, then switch back to Select |
+| Delete | Click an atom or bond. The Delete key removes selected atoms |
+| Create Bond | Click two atoms. Choose single, double, triple or aromatic bond order in Edit |
+| Freeze and Unfreeze | Set all three constraints for selected atoms. Use Properties to adjust individual directions |
+| Detect Bonds | Recalculate bonds once. Automatic detection defaults to off and is skipped for structures with more than 1,000 atoms |
 
-| Tool | What it does |
-|------|--------------|
-| Select | Click / box-select atoms; selection operations (All, None, Invert, Neighbors, Connected) live in the Edit menu |
-| Add Atom | Pick an element (shortlist or full periodic-table picker), click in the viewport to place the atom |
-| Move | Drag a selected atom to a new position |
-| Rotate | Rotate the selected atoms |
-| Delete | Click an atom to delete it (the Delete key also works) |
-| Create Bond | Click two atoms to add a bond; bond order (Single/Double/Triple/Aromatic) is set from the Edit menu |
-| Freeze / Unfreeze | Toggle VASP selective-dynamics flags on the selected atoms (all three directions). Frozen atoms cannot be moved and are written into POSCAR with `F F F` flags |
-| Detect Bonds | One-shot bond detection for the current structure |
-| Auto Detect Bonds | (off by default) re-detects bonds after every edit; automatic detection is skipped for structures above 1000 atoms |
+Double-click an editable table cell to change the element or coordinate. Frozen positions are read-only. After setting initial moments, inspect `ISPIN` and `MAGMOM` in the INCAR preview.
 
-Notes:
-
-- **Undo/Redo** (Ctrl+Z / Ctrl+Y) covers structural edits, each
-  taking one step.
-- The **Properties** dock shows the selected atom's element, position
-  (fractional for periodic structures), fixed flag and magnetic moment.
-  Setting MAGMOM values turns on `ISPIN = 2` in the generated INCAR
-  (see §13.1).
-- **Edit Lattice** (Tools menu) edits cell parameters with a live
-  preview; periodic structures only.
-- **Supercell** (Tools menu) repeats the cell by (n₁, n₂, n₃).
-- Structures with partial site occupancy (disorder) are supported;
-  operations that discard disorder (e.g. symmetrize, cleave) ask for
-  confirmation first.
+**Tools → Edit Lattice** previews changes to the cell. **Tools → Supercell** repeats the cell in each lattice direction. Operations that lose partial occupancy information ask for confirmation. Save modified models to a new file before creating a run.
 
 ## 8. Cleave a Surface
 
-Tools → **Cleave Surface** builds a slab from a **bulk periodic**
-structure (the dialog tells you so if the current structure does not
-qualify and points to Re-box Slab for vacuum-bearing slabs).
+Use **Tools → Cleave Surface** on a periodic bulk structure. Enter Miller indices, the number of layers and the vacuum thickness. Terminations are computed in the background. Click a candidate to preview it and prioritize its computation.
 
-1. Enter the **Miller indices** (hkl).
-2. Choose the **number of layers** and the **vacuum thickness**.
-3. The termination list computes in the background (the dialog is
-   non-modal — you can keep rotating the view while it works; clicking
-   a termination jumps it to the front of the queue).
-4. Pick a termination (each is previewed in the 3D viewport) and
-   click OK.
-
-The resulting slab has an orthogonal box: the c-axis lies exactly
-along the surface normal, the requested vacuum is exact, and the slab
-is centered. Applied as one undo step; saved as a new file. If the
-slab carries partial occupancy, a confirmation asks before discarding
-the disorder.
+Confirm a termination. The c-axis is aligned with the surface normal and the slab is centered between vacuum regions. Inspect the resulting layers, exposed faces and cell before saving a new file. You can undo a cut. To change the vacuum of an existing slab, use section 9.
 
 ## 9. Re-box Slab
 
-Tools → **Re-box Slab** re-applies the vacuum along c for a structure
-that **already carries vacuum** (e.g. a slab you edited, or one
-imported with an inconvenient vacuum). The in-plane cell, the atom
-order, the frozen flags and the magnetic moments are all preserved —
-unlike Cleave, which builds a new atom set. Vacuum range 0.5–100 Å
-(default 15 Å, with a "remember" checkbox). One undo step.
+Use **Tools → Re-box Slab** to reset the vacuum along c. The range is 0.5–100 Å and the default is 15 Å. The in-plane cell, atom order, constraints and magnetic moments are preserved. One Undo reverses the operation.
 
 ## 10. Symmetry
 
-Tools → **Find Symmetry** analyzes the structure (space group or
-molecular point group) and offers:
-
-- **Symmetrize** — snap the structure to its ideal symmetry.
-- **Conventional cell** — standardize to the conventional cell
-  (the default choice).
-- **Primitive cell** — reduce to the primitive cell in the standard
-  orientation (a along x, b in the xy-plane).
-
-Cell conversion is available for periodic structures only. Results
-are applied as one undo step and saved as a new file.
+Use **Tools → Find Symmetry** to see the space group of a periodic structure or the point group of a molecule. For a periodic model you can also symmetrize positions or convert to a conventional or primitive cell. The number and order of atoms or the cell orientation may change. Keep the source and save a separate copy after inspection.
 
 ## 11. Wrap in Periodic Cell
 
-Molecules (no periodic cell) cannot be saved directly to VASP/CIF
-formats. VASPen handles this automatically:
-
-- **Saving** a molecule to a periodic format (or running Generate All
-  Input Files) opens the Wrap dialog: choose the vacuum padding
-  (0.5–50 Å, default 5 Å, with a "remember" checkbox). The molecule is
-  centered in a cubic box with exactly the requested padding on every
-  face.
-- Tools → **Wrap in Periodic Cell** runs the same step explicitly.
-
-The wrap is undoable and preserves the camera.
+Saving a molecule as VASP or CIF, or starting a calculation with it, prompts for vacuum padding. Alternatively, use **Tools → Wrap in Periodic Cell**. Choose 0.5–50 Å, with 5 Å as the default. VASPen centers the molecule in a periodic cell. This operation can be undone.
 
 ## 12. NEB Workflow
 
-Calculate → Generate All Input Files → Calculation Type = **NEB**.
+1. Open the initial structure. Click **New Calculation…** and choose **NEB**.
+2. In POSCAR, select both endpoints from disk or from the current project. Check the cell, elements and atom counts. Atom i must correspond to atom i in the other file. An ordering warning does not trigger automatic remapping.
+3. Choose 1–98 intermediate images. The initial suggestion divides the path length by 0.8 Å and rounds up, with a minimum of one.
+4. Choose linear interpolation or IDPP, then click **Interpolate**. Linear interpolation follows minimum-image displacements. If atoms approach too closely, try IDPP and inspect the images again. Check the path manually for either method.
+5. Click an intermediate image to preview it, move or rotate atoms, edit bonds or undo changes to that image. Endpoints are locked. Interpolating again asks before discarding manual frame edits.
+6. Fully frozen atoms stay at their initial positions. Conflicting positions at the final endpoint block interpolation. Partially fixed atoms are interpolated and retain their directional flags on export.
+7. Check `IMAGES` in INCAR. For three intermediate images, the structure files are `00/POSCAR` through `04/POSCAR`, with 00 and 04 as endpoints. INCAR, KPOINTS and the optional POTCAR go in the top-level folder.
 
-1. In the POSCAR tab, browse for the **initial** and **final**
-   structures. The two must have equal atom counts and elements and
-   identical cells (variable-cell NEB is rejected with a message).
-2. The dialog shows the path length (Å). The suggested image count is
-   `ceil(distance / 0.8 Å)`; you can set 1–98 images.
-3. Choose the interpolation:
-   - **Linear** (default) — per-atom interpolation in fractional
-     coordinates along the minimal-image displacement.
-   - **IDPP** — relaxes the images so the interatomic-distance change
-     between adjacent images is uniform; atoms never pass through each
-     other. This is the mode to prefer when the linear path would
-     collide atoms (e.g. rotating groups).
-4. Click **Interpolate**; the image list appears. Clicking a frame
-   previews it in the 3D viewport.
-5. **Frozen atoms** (selective-dynamics flags on the initial
-   structure): fully-frozen atoms keep their initial position in
-   *every* image, and every written POSCAR carries the flags. If a
-   frozen atom sits at a different position in the final structure,
-   interpolation is blocked with a message. Partially-frozen atoms
-   interpolate normally (their flags are enforced by VASP at run
-   time).
-6. **Frame editing**: clicking a *middle* frame enters edit mode —
-   you can move/rotate atoms and edit bonds of that frame (per-frame
-   undo/redo). Initial and final frames are locked; atoms cannot be
-   deleted from a frame. Clicking Interpolate again asks before
-   discarding manual edits.
-7. The INCAR tab is filled with the NEB preset, including `IMAGES`.
-8. Generate writes `00/POSCAR` … `0N/POSCAR` subdirectories plus
-   INCAR / KPOINTS / POTCAR in the chosen output directory — the
-   standard VASP NEB layout.
-
-See the `examples/neb_*` folders for ready-made endpoint pairs.
+Try `examples/neb_ethane_rotation/`. The NEB preset contains VTST-style tags. Verify that your VASP executable supports the selected settings.
 
 ## 13. Generating VASP Inputs
 
-Calculate → **Generate All Input Files** is the one-stop dialog: a
-task selector at the top syncs the POSCAR/INCAR/KPOINTS/POTCAR tabs,
-which you can still override afterwards. Files are written only when
-you click **Generate**, into the output directory chosen in the
-dialog. The standalone Generate INCAR / KPOINTS / POTCAR dialogs use
-the same panels.
+Use **New Calculation…** to open all four input tabs. Select the calculation type before editing. Changing the type loads a preset and may replace manual settings. Switching tabs or changing the destination keeps your edits.
+
+![Single-file save, project and folder destinations, and the editable run name](media/calculation-en.png)
+
+| Action | What is saved |
+| --- | --- |
+| **Save…** at the top right of the tabs | Only the active file, under the name you choose. The editor stays open. Export NEB structures as a set |
+| **Files only → Export Files** | The input set goes directly to the displayed folder. Confirm any replacements. No run is added to the project |
+| **Project run → Create Run** | A numbered folder and `run.json` under the project's `runs/` folder. The new run appears in Project |
+| **Project run → Create and Run Locally…** | The run is saved first. A separate review opens before launch. Cancelling the review leaves the prepared run in place |
+
+With a periodic structure open, the INCAR, KPOINTS and POTCAR shortcuts under **Calculate** select the corresponding tab. You can still use the separate INCAR editor before loading a structure.
+
+**How names work.** The suggested name combines the calculation type with the source filename. For `POSCAR` or `CONTCAR`, VASPen uses the formula to distinguish structures. The suggestion follows changes of calculation type until you edit it. Use the curved arrow or clear the name and leave the field to resume automatic naming.
+
+The directory name includes a numeric prefix. Letters are lowercased and separators such as spaces and underscores become hyphens. Chinese names are supported. Check the directory preview above the name. **Files only** suggests a subfolder. An explicitly chosen output folder stays in place.
 
 ### 13.1 INCAR presets
 
+These are selected starting values in the application. Choose actual parameters based on the system, pseudopotentials and convergence tests.
+
 | Tag | SCF | Optimization | Band | DOS | Optical |
-|-----|-----|--------------|------|-----|---------|
+| --- | --- | --- | --- | --- | --- |
 | ENCUT | 400 | 400 | 400 | 400 | 400 |
 | ISMEAR | 0 | 0 | 0 | −5 | 0 |
 | SIGMA | 0.05 | 0.05 | 0.05 | 0.05 | 0.01 |
@@ -296,311 +181,177 @@ the same panels.
 | LOPTICS | — | — | — | — | T |
 | CSHIFT | — | — | — | — | 0.1 |
 
-Band: `ICHARG = 11`, `LCHARG = T` — the band run reads the CHGCAR of
-a preceding SCF run (the SCF preset writes `LCHARG = F`; switch it to
-T there).
-
-NEB preset (VTST-style): SCF base plus `EDIFFG = -0.02`,
-`IBRION = 3`, `POTIM = 0`, `IOPT = 1` (LBFGS), `ICHAIN = 0`,
-`NSW = 500`, `SPRING = -5`, `LCLIMB = .TRUE.`. `IMAGES` starts empty
-and must be filled in (the NEB task fills it automatically; both
-generation paths refuse empty required tags).
-
-Hints:
-
-- Raise `ENCUT` to 1.3 × the largest `ENMAX` in your POTCARs when
-  required.
-- Every generated line carries an aligned comment; suggested-but-inactive
-  lines (`# MAGMOM`, `# IVDW = 11`, `# ISTART = 1`) follow after a blank
-  line and apply only when uncommented.
-- The preview panel is the same renderer that writes the file — what
-  you see is what you get.
+- Double-click a table value to edit it. The preview updates automatically. You can also edit the preview directly. Click **Sync Table from Preview** before returning to table edits. Correct duplicate tags, missing values and invalid lines before saving.
+- Suggested lines starting with `#` are comments. The ENCUT estimate uses ENMAX from the potential datasets. Verify the cutoff for your own calculation.
+- The band preset uses `ICHARG = 11` and requires a compatible CHGCAR. To produce it in a preceding SCF run, change the SCF default `LCHARG = F` to T. Place the required file in the band directory. The launch check does not prepare such dependencies.
+- The NEB preset includes `EDIFFG = -0.02`, `IBRION = 3`, `POTIM = 0`, `IOPT = 1`, `ICHAIN = 0`, `NSW = 500`, `SPRING = -5` and `LCLIMB = .TRUE.`. Interpolation fills `IMAGES`.
 
 ### 13.2 KPOINTS modes
 
-| Mode | Key parameter | Default |
-|------|---------------|---------|
-| Automatic | spacing (2π/Å convention) | insulators 0.04, metals 0.03 (fine 0.02, coarse 0.05) |
-| Manual mesh | n₁ n₂ n₃ | your values |
-| Line-mode (band) | high-symmetry path, points per segment | 20 points/segment |
+| Mode | Use |
+| --- | --- |
+| Automatic | Set the spacing in units of 2π/Å and inspect the estimated mesh. The output contains an explicit regular mesh |
+| Manual mesh | Set the three mesh sizes and choose Gamma-centered or Monkhorst-Pack sampling |
+| Line mode | Edit a path through high-symmetry points and the number of points per segment, initially 20 |
 
-The automatic mode writes an explicit regular mesh (Γ-centered or
-Monkhorst-Pack, shift 0 0 0) whose density corresponds to the chosen
-spacing in units of 2π/Å. The band task automatically switches to
-line-mode and pre-fills a lattice-appropriate high-symmetry path from
-the structure's symmetry (fallback: `G-X|X-M|M-G`).
-
-Non-periodic structures have no k-mesh: the automatic-mode preview
-shows a note instead, and generation is blocked until the structure
-is wrapped in a periodic cell (§11).
+The band preset selects line mode and tries to suggest a path for the cell. Verify the labels and actual cell before running. A molecule needs a periodic cell before you can derive a mesh from its lattice.
 
 ### 13.3 POTCAR
 
-First configure the library root in Preferences. The expected layout
-is the standard VASP pseudopotential library:
+In **Edit → Preferences → Pseudopotential Library**, select the folder containing version directories. An example layout follows.
 
-```
-<library root>/
-  potpaw_PBE.54/   (or PBE.54/ etc.)
-    Fe/
+```text
+potentials/
+  potpaw_PBE.64/
+    C/
       POTCAR
-    O/
+    Si/
       POTCAR
 ```
 
-The dialog offers a functional selector (**PBE** is the default;
-PBE_new, LDA and PW91 are available) and pre-selects the
-recommended variant per element (semi-core `_d` / `_sv` variants for
-elements that need them); the alternatives are read from your library
-itself. The selected POTCARs are concatenated in POSCAR element order.
-The library is never bundled with VASPen — you supply your own
-licensed VASP potentials.
+Select PBE, PBE_new, LDA or PW91 and check each variant, such as `Fe_pv`. The application concatenates the datasets in POSCAR element order. Some `*_h` transition-metal datasets contain pseudo-hydrogen. This label does not represent an extra hydrogen atom in the model.
+
+If no library is set, exporting the input set skips POTCAR. If a selected dataset is absent, correct the folder or variant. Keep private libraries, POTCAR files and calculation projects out of public repositories.
 
 ### 13.4 POSCAR
 
-Coordinates are written in **Fractional (Direct)** by default (the
-Preferences setting switches to Cartesian). Fixed atoms carry
-`Selective dynamics` lines with `F F F` / `T T T` flags.
+Direct (fractional) coordinates are the default. Cartesian coordinates are also available. When constraints are present, inspect the `Selective dynamics` line and each atom's flags. `F` means fixed, `T` means movable. POSCAR cannot preserve partial site occupancies. Check the exported elements when the application warns about disorder.
 
 ## 14. Settings
 
-Edit → **Preferences**:
+Use **Edit → Preferences** for language, light or dark theme, default calculation type, POSCAR coordinates, pseudopotential library and local execution settings. **View → Language** also changes the language. Theme and language changes apply immediately. Restart after changing the live bridge setting to re-establish the connection.
 
-| Setting | Meaning |
-|---------|---------|
-| Language | English / 中文 — switches live (also available from View → Language) |
-| Theme | Light / Dark — switches live |
-| Default Calculation Type | pre-fills the task selector of the generate dialogs |
-| POSCAR Coordinates | Fractional (Direct) or Cartesian |
-| Pseudopotential Library Root | path to your VASP library (see §13.3) |
-
-Settings are persisted outside the program folder (the Windows
-registry on Windows) and survive updates.
+On Windows, VASPen uses settings stored for the current system user. The installation folder preference, recent files and projects, and window layout are stored outside the application folder.
 
 ## 15. Supported Formats
 
-Read & write: CIF, XYZ, EXTXYZ, POSCAR/CONTCAR (any letter case,
-extensionless files recognized), XSF, PDB, JSON, CUBE, TRAJ, DB.
-
-- Saving a **molecule** to VASP/CIF triggers the periodic-wrap dialog
-  (§11).
-- Saving a structure with **partial occupancy** to POSCAR asks for
-  confirmation (POSCAR cannot represent disorder).
-- CIF reading sanitizes unknown occupancy markers and unusable
-  space-group headers — files exported by external modelers with an
-  "unknown group" number still open correctly.
+Structure formats include CIF, XYZ, EXTXYZ, POSCAR, CONTCAR, XSF, PDB, ASE JSON, CUBE, TRAJ and DB. Extensionless POSCAR and CONTCAR names are recognized. Use the project commands or text viewer for `project.json` and `run.json`.
 
 ## 16. Examples
 
-The source repository ships a curated `examples/` folder:
-
-- **Structure files**: fcc Cu primitive (symmetry conversion), bcc Fe
-  2×2×2 (spin INCAR), hcp Mg, diamond (band/DOS), NaCl rocksalt
-  ((100) cleave, two-element POTCAR), GaAs zincblende (band path),
-  ZnO wurtzite, TiO₂ rutile, BaTiO₃ perovskite (three-element POTCAR,
-  polar terminations), MFI zeolite 288 atoms (large-cell rendering),
-  Cu (111) slab, graphene 3×3 sheet, benzene (wrap flow), PZT
-  disordered perovskite (occupancy from CIF).
-- **NEB endpoint pairs**: ethane rotation (Linear vs IDPP contrast),
-  Au(111) vacancy hop with a frozen slab, P–O–H adsorbate migration.
-
-Each NEB folder has its own README with step-by-step instructions.
+See `examples/README.md` for the public examples. Try `Cu_bulk_primitive.vasp` for cell conversions, `NaCl_rocksalt.vasp` for multi-element POTCAR order, `Fe_bcc_2x2x2.vasp` for initial magnetic moments and `benzene.xyz` for periodic wrapping. Three `neb_*` folders contain endpoints and instructions.
 
 ## 17. FAQ
 
-**Windows SmartScreen / antivirus flags the exe.**
-The release is not code-signed, so Windows warns on first run
-(More info → Run anyway) and some antivirus products may be
-suspicious of unsigned downloads. Always download from the official
-GitHub repository and verify the SHA-256 checksum published in the
-release notes.
+**Where is Create Run? I only see Export Files.**
 
-**The first launch is slow.**
-One-time cost: Windows/antivirus scans the large bundle. Later
-launches are fast.
+Select **Project run**. If there is no active project, choose **New Project…** or **Open Project…** next to the name. The editor retains your parameters.
 
-**Where do my generated files go?**
-Into the output directory you chose in the dialog — nothing is
-written anywhere until you click Generate.
+**Where is the local launch button?**
 
-**"Pseudopotential library not found."**
-Set the library root in Edit → Preferences → Pseudopotential Library
-(§13.3).
+Select **Project run**. The file-only destination does not launch VASP. To run an existing calculation, select it in the project tree and click **Run Locally…**.
 
-**The INCAR tab complains about a tag without a value (NEB).**
-`IMAGES` must be filled in. With the NEB task this happens
-automatically after interpolation.
+**Where did the files go?**
 
-**I cannot move an atom.**
-It is frozen (selective dynamics). Unfreeze it first (Edit →
-Unfreeze or the Unfreeze toolbar button).
+Project runs live in `runs/<number-and-name>/`. File-only exports go to the **Output folder**. A single-file save uses the path you chose in the save dialog.
 
-**The welcome page is showing.**
-No structure is loaded. Open a file or press New Structure to enter
-the empty workspace.
+**Why is Start calculation unavailable?**
 
-**The 3D view is black / broken.**
-Update your graphics driver; VASPen needs OpenGL 3.3.
+Read the launch and input checks. Select the installation folder containing `bin`. Restore missing or empty inputs, then click **Check again**. For NEB, verify the number of images. If the current structure has unsaved edits, use **Save Structure As…** first.
 
-**The window title shows an unexpected language.**
-View → Language switches between English and 中文 live.
+**Why is there no output or elapsed time?**
 
-**How do I update?**
-Download the new zip and replace the whole `VASPen/` folder. Your
-settings live outside the folder and are kept.
+Open **View → Local Calculations** and select the run. VASP may buffer output after launch. If the process exited, check its exit code and `vasp.out`. A separate MCP server has its own list of jobs.
 
-**I need to report a problem.**
-Attach the log file `%LOCALAPPDATA%\VASPen\vaspen.log` (Windows
-release builds only).
+**Why can’t I move atoms?**
 
-**Linux?**
-Run from source (see §2). The release zip is Windows-only.
+Check constraints, the active tool and any open surface or NEB preview. Close the preview and try again.
 
-**Launching VASPen again?**
-Only one VASPen runs at a time: a second launch raises the existing
-window and opens the file it was given there (like VESTA).
+**Startup is slow, an old icon appears or the 3D view is blank.**
+
+Wait for the startup window to close. If you see an older version, close it and check the shortcut target. Start the executable from the complete new folder. For persistent display problems, check driver support for OpenGL 3.3.
+
+**What should I include in a bug report?**
+
+Include the version, operating system, language, display scaling and steps to reproduce the issue. Windows release logs are at `%LOCALAPPDATA%\VASPen\vaspen.log`. Share only the relevant excerpts after removing usernames, paths, tokens, project names and confidential data. Keep complete calculation folders private.
 
 ## 18. Calculation Projects
 
-A **project** organizes structures and calculations in one plain
-folder — no proprietary database; everything stays git-friendly and
-machine-readable:
+A project is an ordinary folder. VASPen saves its manifest automatically. Each run has its own directory. The first diamond SCF run could look like this.
 
+```text
+Diamond/
+  project.json
+  structures/
+    C_diamond.vasp
+  runs/
+    001-scf-c-diamond/
+      run.json
+      POSCAR
+      INCAR
+      KPOINTS
+      POTCAR
+      vasp.out
 ```
-my-project/
-├── project.json      # the manifest (autosaved)
-├── structures/       # source structures
-└── runs/             # one folder per calculation
-    └── 001-scf-bulk/ # INCAR/KPOINTS/POSCAR/POTCAR + run.json
-```
 
-- **File → New Project / Open Project** creates or opens a project;
-  the **Project dock** shows a Structures group and a Runs group.
-- **Double-click a run** to open its **input editor** — the same
-  INCAR / KPOINTS panels as the Generate dialog, loaded from the
-  run's actual files; Apply writes them back (what you see is what
-  is written). Raw file text stays read-only; changes go through the
-  validated panels. Right-click a run to change its status
-  (inputs-ready / submitted / failed, plus done once output files
-  exist — running is set automatically by launching, never by hand).
-  Statuses are labels — VASPen never parses VASP output files.
-  The POTCAR tab lists one row per element — which pseudopotential
-  variant it uses, valence count and recommended cutoff; the
-  pseudo-hydrogen embedded in `*_h` transition-metal potentials is
-  flagged explicitly (pseudo-H) — it is not a real hydrogen of your
-  structure. NEB runs show Initial/Final structures in the info bar.
-  Regenerate POTCAR keeps the run's current per-element variants
-  (Fe_pv stays Fe_pv; an *_h pseudo-hydrogen is never dropped), and
-  the Generate dialog's variant dropdowns label *_h entries as
-  "pseudo-H".
-- **Create runs straight from the Generate All dialog**: pick
-  "Current project (new run)" at the bottom (an editable run name is
-  provided) and click Generate — the structure (for NEB: both
-  endpoints) is registered into the project automatically and the run
-  with all its input files appears in the panel. The NEB page's two
-  endpoints can also be loaded via "From Project...", picking one of
-  the registered structures. "Folder" keeps the old behavior (write
-  to any directory).
-- **Right-click → Delete Run...** removes the run together with its
-  whole directory (inputs, frames and outputs — not undoable; you are
-  asked to confirm first). Runs marked submitted / running are
-  refused — change their status first.
-- **Local execution**: after filling in your VASP installation root
-  (bin/ with vasp_std and mpiexec), executable and MPI rank count in
-  Edit → Preferences → Local Execution, right-click a run →
-  **Run Locally** starts VASP in place in its run directory (stdout →
-  vasp.out, double-click to view); the status follows the process exit
-  code (done / failed) — VASP output content is never parsed. AI
-  clients have submit_run / list_jobs / stop_job for the same.
-- Each run carries a `run.json` provenance card: which structure and
-  parameters generated it, and by which VASPen version.
-- Double-click a **file** under a run: structure files open in the 3D view, text files (INCAR, OSZICAR, OUTCAR, …) open in a built-in read-only viewer, binaries reveal in Explorer. AI clients can read run files too (`read_run_file`).
-- **With AI:** ask your MCP client *"open my project and create an SCF
-  run for the current structure"* — new runs appear in the panel in
-  real time (see §19).
+The `run.json` card records the source, generation settings and edit history. The example assumes POTCAR is present and the run has launched at least once. Double-click the run to open its editor. Click **Apply** to write edits. Double-click a file to inspect the structure or text. While a run is active, its editor is read-only. Check actual files in the run directory when reviewing the calculation.
 
-## 19. MCP Server (for AI clients)
+**Delete Run** removes the entire folder. Back up anything you want to keep. Runs marked `submitted` or `running` are protected. **Close Project** only detaches the project from the window.
 
-VASPen includes a headless [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) server that lets AI assistants — desktop editors and
-other MCP clients — drive the toolkit directly: load and analyze
-structures, cut surfaces, build supercells, prepare NEB runs and
-generate complete VASP input sets, all from a chat prompt.
+### 18.1 Run VASP locally
+
+1. Select a run or one of its files and click **Run Locally…**. For a new run, choose **Create and Run Locally…** in the calculation window.
+2. Check the working directory. Select the VASP installation folder containing `bin/vasp_std`, `bin/vasp_gam` or `bin/vasp_ncl`. On Windows, the executables have an `.exe` suffix.
+3. Set the executable and MPI rank count for this launch. VASPen looks for `mpiexec` in the same `bin` directory. Without it, the review shows serial execution and launches a single process. A successful launch saves the installation folder. Change the default executable and rank count in Preferences.
+4. Check the required inputs. VASPen checks that files exist and contain data. A hand-written INCAR with explicit `KSPACING` can omit KPOINTS. For NEB, the application also checks frame directories. Review the parameters, potential datasets and any additional dependencies yourself.
+5. Click **Start calculation**. **Run again** replaces `vasp.out` and may overwrite other results. Create another run if you want to keep the existing results.
+
+![Launch review showing the run directory, VASP executable, MPI ranks and input checks](media/launch-en.png)
+
+### 18.2 Monitor local calculations
+
+The **Local Calculations** panel opens automatically. Each row shows the most recent launch of one run during this session. Select a row for elapsed time, process ID, launch mode and recent output.
+
+![Example run showing status, elapsed time, output and stop controls](media/monitor-en.png)
+
+The project name, process ID and log above are illustrative. Your own output depends on the installed VASP application.
+
+- **View Output** opens a read-only viewer. Double-click `vasp.out`, `OSZICAR` or `OUTCAR` to follow updates. Scroll up or select text to pause. Check **Follow latest output** to resume. Large files display the last 512 KiB.
+- **Stop Job** asks for confirmation and leaves existing files on disk. **Stop All** affects all projects managed by the current launcher. Closing the panel leaves processes running.
+- Exit code zero records `done`. Other codes record `failed`. A requested stop followed by a nonzero exit displays **Stopped**. **Check convergence separately.** The application makes no estimate of percent complete.
+- A job that finishes after you switch projects updates the original project. Keep the launching application or MCP server open for status updates. If you exit with **Keep Running**, the process may continue and its label may stay at `running`. Confirm that the process has ended before using **Set Status** to reset the label. Avoid launching two processes in the same folder.
+- Manually setting `done` requires CONTCAR or OSZICAR. Only the launcher sets `running`. If two projects share a run ID, wait for the active job with that ID to finish before launching the other one.
+
+## 19. MCP Server
+
+MCP clients can use VASPen’s structure, file, project and local execution tools. Skip this section if you only use the graphical interface.
 
 ### 19.1 Installation
 
-- **From source** (Windows & Linux): `pip install -e ".[mcp]"`, then the
-  command `vaspen-mcp` is available (`vaspen-mcp --version` to check).
-- **From the release zip** (Windows): use
-  `VASPen/vaspen-mcp/vaspen-mcp.exe` from a zip built with `--with-mcp`.
-
-The server is a plain stdio process: your AI client launches it on
-demand and talks JSON-RPC over stdin/stdout — nothing listens on the
-network.
+Install from source with `pip install -e ".[mcp]"`. Windows releases with the optional MCP component include `VASPen/vaspen-mcp/vaspen-mcp.exe`. Use `--version` to display the version or `--selftest` to verify imports and tool registration.
 
 ### 19.2 Client configuration
 
-MCP clients (`mcp_config.json`) or the desktop MCP
-settings:
+Add a server using standard input and output. The following example assumes that the command is on PATH. For the Windows package, replace `command` with the location of the executable in your private client configuration.
 
 ```json
 {
   "mcpServers": {
     "vaspen": {
-      "command": "D:/path/to/vaspen-mcp.exe",
+      "command": "vaspen-mcp",
       "args": []
     }
   }
 }
 ```
 
-For a source install, `"command": "vaspen-mcp"` usually suffices.
+### 19.3 Tools and workflows
 
-### 19.3 What the AI can do
-
-| Group | Tools |
-|-------|-------|
-| Structures | open_structure, get_structure_info, list_atoms, save_structure, make_periodic |
-| Editing | make_supercell, set_fixed_atoms, set_magmoms, translate_atoms, rotate_atoms |
-| Analysis | measure (distance/angle/dihedral), find_bonds, analyze_symmetry, suggest_band_path, estimate_k_mesh |
-| Symmetry & surfaces | symmetrize_cell, list_slab_terminations, cut_surface, rebox_slab |
-| VASP inputs | list_incar_presets, generate_inputs |
-| NEB | neb_check, neb_setup |
-| Projects | open_project, create_run (with provenance), set_run_status, … |
-| Visualization | render_preview — a ball-and-stick image the AI can look at |
-| Escape hatch | run_python — execute Python against the loaded structure (Settings-gated) |
-
-A typical prompt: *"Open TiO2_rutile.vasp, tell me the space group, then
-generate an SCF input set with a 0.03 k-spacing into ./vasp-run"* — the
-assistant calls the tools itself and reports the results.
+| Goal | Selected tools |
+| --- | --- |
+| Read and write structures | `open_structure`, `get_structure_info`, `list_atoms`, `save_structure` |
+| Edit and analyze | `make_supercell`, `set_fixed_atoms`, `set_magmoms`, `measure`, `analyze_symmetry` |
+| Prepare surfaces and paths | `list_slab_terminations`, `cut_surface`, `rebox_slab`, `neb_check`, `neb_setup` |
+| Manage files and projects | `generate_inputs`, `open_project`, `create_run`, `get_run`, `update_run`, `read_run_file` |
+| Run locally | `submit_run`, `list_jobs`, `stop_job` |
+| Render a structure | `render_preview` |
 
 ### 19.4 Notes
 
-- Tool responses are in English regardless of the GUI language.
-- Atom indices are 0-based; lengths are Å, angles in degrees.
-- The pseudopotential library path configured in **Settings →
-  Pseudopotential Library** is shared between the GUI and the MCP
-  server (the library itself is never bundled).
-- Guarded operations mirror the GUI's confirmation dialogs: the AI must
-  pass explicit confirm flags for discarding partial occupancies
-  (`allow_disorder_loss`) or continuing despite a NEB atom-order
-  warning (`force`), so nothing destructive happens silently.
-- **Live mode** — While VASPen is open, MCP tools act on the **window's structure** in real time (Settings → MCP Server → Live bridge, on by default): what the AI cuts, supercells or saves, you see rendered immediately. With VASPen closed, the same server works headlessly on files.
-- When the server writes to a file that is currently open in the
-  VASPen GUI, the GUI notices and reloads (asking first if you have
-  unsaved changes) — see the reload note in the Menus section.
+Tools use zero-based atom indices, Å for distances and degrees for angles. With the live bridge enabled and connected, operations affect the window's structure and project. A standalone process has its own session and job list.
 
-## 20. License & Credits
+The `run_python` option in Preferences allows a client to run code with the application's permissions. Use trusted clients only. Disable code execution if you do not need it. Check targets and existing results before overwriting files, deleting runs or relaunching calculations.
 
-VASPen is free and open source, released under the MIT License
-(`LICENSE` in the repository).
+## 20. License and Credits
 
-Built with [PySide6](https://www.qt.io) (Qt, LGPL) for the GUI,
-[ASE](https://wiki.fysik.dtu.dk/ase) and [pymatgen](https://pymatgen.org)
-for structure handling, and [spglib](https://spglib.github.io/spglib/)
-for symmetry analysis. 3D rendering is native Qt OpenGL.
-
-VASPen does **not** include VASP itself or any pseudopotential
-library — users supply their own licensed VASP installation and PAW
-potentials. Please cite VASP (and any structure database you used) in
-your publications as required by their licenses.
+Developed by Hare80. VASPen is distributed under the MIT License. See `LICENSE` for the full terms. The interface uses PySide6 and Qt OpenGL. Structure processing relies on ASE, pymatgen, spglib, NumPy and SciPy. Obtain VASP and pseudopotentials separately.

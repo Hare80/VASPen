@@ -115,14 +115,6 @@
             <translation>生成 POTCAR(&amp;P)...</translation>
         </message>
         <message>
-            <source>Generate &amp;All Input Files...</source>
-            <translation>生成全部输入文件(&amp;A)...</translation>
-        </message>
-        <message>
-            <source>Generate INCAR, KPOINTS, POSCAR, POTCAR at once</source>
-            <translation>一次性生成 INCAR、KPOINTS、POSCAR、POTCAR</translation>
-        </message>
-        <message>
             <source>&amp;Tools</source>
             <translation>工具(&amp;T)</translation>
         </message>
@@ -401,10 +393,6 @@ Initialize a new project here?</source>
         <message>
             <source>About VASPen</source>
             <translation>关于 VASPen</translation>
-        </message>
-        <message>
-            <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
-            <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;用于 VASP 第一性原理计算的跨平台图形界面。&lt;/p&gt;&lt;p&gt;&lt;b&gt;构建于：&lt;/b&gt; PySide6、ASE、pymatgen、Qt 原生 OpenGL&lt;/p&gt;&lt;p&gt;免费开源（MIT 许可证）。&lt;/p&gt;</translation>
         </message>
         <message>
             <source>(No recent files)</source>
@@ -757,26 +745,6 @@ Initialize a new project here?</source>
             <translation>本地运行</translation>
         </message>
         <message>
-            <source>No VASP installation configured — set it in Edit → Preferences (Local Execution).</source>
-            <translation>未配置 VASP 安装——请在 编辑 → 首选项（本地执行）中设置。</translation>
-        </message>
-        <message>
-            <source>This run directory already contains calculation outputs — running again adds new output files. Continue?</source>
-            <translation>该计算目录已包含 VASP 输出文件——再次运行会新增输出文件。继续吗？</translation>
-        </message>
-        <message>
-            <source>This run already has a running local job.</source>
-            <translation>该计算已有正在运行的本地任务。</translation>
-        </message>
-        <message>
-            <source>Run {} launched locally ({} × {}, PID {})…</source>
-            <translation>计算 {} 已本地启动（{} × {}，PID {}）…</translation>
-        </message>
-        <message>
-            <source>Run {}: {} (local VASP exited)</source>
-            <translation>计算 {}：{}（本地 VASP 已退出）</translation>
-        </message>
-        <message>
             <source>Set Status</source>
             <translation>设置状态</translation>
         </message>
@@ -787,14 +755,6 @@ Initialize a new project here?</source>
         <message>
             <source>Stop All</source>
             <translation>全部停止</translation>
-        </message>
-        <message>
-            <source>{} job(s) running</source>
-            <translation>{} 个任务运行中</translation>
-        </message>
-        <message>
-            <source>Stopping run {}…</source>
-            <translation>正在停止计算 {}…</translation>
         </message>
         <message>
             <source>Local Jobs Running</source>
@@ -821,14 +781,6 @@ Initialize a new project here?</source>
             <translation>停止任务</translation>
         </message>
         <message>
-            <source>Could not stop: {}</source>
-            <translation>无法停止：{}</translation>
-        </message>
-        <message>
-            <source>Could not stop: {} — they keep running.</source>
-            <translation>无法停止：{}——它们将继续运行。</translation>
-        </message>
-        <message>
             <source>Could not stop run {}: {}</source>
             <translation>无法停止计算 {}：{}</translation>
         </message>
@@ -844,7 +796,84 @@ VASP POSCAR 格式不支持分数占据——保存的文件中每个位点仅�
 Continue?</source><translation>此结构含有部分占据(无序)。
 {}将丢弃分数占据信息。
 
-是否继续？</translation></message><message><source>Wrap in Periodic Cell</source><translation>包裹为周期性晶胞</translation></message></context>
+是否继续？</translation></message><message><source>Wrap in Periodic Cell</source><translation>包裹为周期性晶胞</translation></message>
+        <message>
+            <source>A local job with this run ID is already running.</source>
+            <translation>已有同名任务在本地运行，请在下方的本地计算面板中查看。</translation>
+        </message>
+        <message>
+            <source>Could not save the status of {}: {}</source>
+            <translation>无法保存 {} 的状态：{}</translation>
+        </message>
+        <message>
+            <source>Local Calculations</source>
+            <translation>本地计算</translation>
+        </message>
+        <message>
+            <source>Run Locally…</source>
+            <translation>本地运行…</translation>
+        </message>
+        <message>
+            <source>Started {} locally · PID {}</source>
+            <translation>{} 已在本地启动 · PID {}</translation>
+        </message>
+        <message>
+            <source>Stop all {} local calculations across all projects?</source>
+            <translation>停止所有项目中正在运行的 {} 个本地计算吗？</translation>
+        </message>
+        <message>
+            <source>Stop {}? This ends the local calculation and keeps the files written so far.</source>
+            <translation>停止 {} 吗？本地计算将终止，已经写入的文件会保留。</translation>
+        </message>
+        <message>
+            <source>Stopped {}</source>
+            <translation>已停止 {}</translation>
+        </message>
+        <message>
+            <source>This run is marked running in another session. Check that VASP has exited, then right-click the run and use Set Status before submitting again.</source>
+            <translation>此计算标记为 running，当前会话无法跟踪该进程。请确认 VASP 已退出，再右键选择“设置状态”更新标记，之后即可重新提交。</translation>
+        </message>
+        <message>
+            <source>{} exited with code {}</source>
+            <translation>{} 已结束，退出码为 {}</translation>
+        </message>
+        <message>
+            <source>1 running · {}</source>
+            <translation>1 个任务运行中 · {}</translation>
+        </message>
+        <message>
+            <source>{} running</source>
+            <translation>{} 个任务运行中</translation>
+        </message>
+        <message>
+            <source>&amp;New Calculation…</source>
+            <translation>新建任务(&amp;N)…</translation>
+        </message>
+        <message>
+            <source>Create a project run or export VASP input files</source>
+            <translation>新建项目任务，或单独导出 VASP 输入文件</translation>
+        </message>
+        <message>
+            <source>&amp;User Guide</source>
+            <translation>用户手册(&amp;U)</translation>
+        </message>
+        <message>
+            <source>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;A cross-platform GUI for VASP first-principles calculations.&lt;/p&gt;&lt;p&gt;Developer: Hare80&lt;/p&gt;&lt;p&gt;&lt;b&gt;Built with:&lt;/b&gt; PySide6, ASE, pymatgen, Qt native OpenGL&lt;/p&gt;&lt;p&gt;Free and open source (MIT License).&lt;/p&gt;</source>
+            <translation>&lt;h2&gt;VASPen v{}&lt;/h2&gt;&lt;p&gt;跨平台 VASP 第一性原理计算图形界面&lt;/p&gt;&lt;p&gt;开发者　Hare80&lt;/p&gt;&lt;p&gt;采用 PySide6、ASE、pymatgen 和 Qt 原生 OpenGL。&lt;/p&gt;&lt;p&gt;开源软件，使用 MIT 许可证。&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <source>Open the user guide in the docs folder.</source>
+            <translation>请打开 docs 文件夹中的用户手册。</translation>
+        </message>
+        <message>
+            <source>Inputs in use</source>
+            <translation>输入文件正在使用</translation>
+        </message>
+        <message>
+            <source>Run {} is active. Choose another folder.</source>
+            <translation>任务 {} 正在运行，请选择其他目录。</translation>
+        </message>
+    </context>
     <context>
         <name>Viewport3D</name>
         <message>
@@ -1244,17 +1273,13 @@ Files used:
             <source>pseudo-H</source>
             <translation>赝氢</translation>
         </message>
+        <message>
+            <source>Missing POTCAR for {}. Check the selected dataset {}.</source>
+            <translation>未找到 {} 的 POTCAR，请检查所选赝势 {}。</translation>
+        </message>
     </context>
     <context>
         <name>GenerateAllDialog</name>
-        <message>
-            <source>Generate All Input Files</source>
-            <translation>生成所有输入文件</translation>
-        </message>
-        <message>
-            <source>Calculation Type:</source>
-            <translation>计算类型：</translation>
-        </message>
         <message>
             <source>SCF (Static)</source>
             <translation>SCF（静态）</translation>
@@ -1282,34 +1307,6 @@ Files used:
         <message>
             <source>Custom</source>
             <translation>自定义</translation>
-        </message>
-        <message>
-            <source>POSCAR</source>
-            <translation>POSCAR</translation>
-        </message>
-        <message>
-            <source>INCAR</source>
-            <translation>INCAR</translation>
-        </message>
-        <message>
-            <source>KPOINTS</source>
-            <translation>KPOINTS</translation>
-        </message>
-        <message>
-            <source>POTCAR</source>
-            <translation>POTCAR</translation>
-        </message>
-        <message>
-            <source>Output directory:</source>
-            <translation>输出目录：</translation>
-        </message>
-        <message>
-            <source>Browse...</source>
-            <translation>浏览...</translation>
-        </message>
-        <message>
-            <source>Generate</source>
-            <translation>生成</translation>
         </message>
         <message>
             <source>Cancel</source>
@@ -1386,22 +1383,6 @@ Files: {}</source>
 文件：{}</translation>
         </message>
         <message>
-            <source>Current project (new run)</source>
-            <translation>当前项目（新建计算）</translation>
-        </message>
-        <message>
-            <source>Folder:</source>
-            <translation>文件夹：</translation>
-        </message>
-        <message>
-            <source>Run name:</source>
-            <translation>计算名称：</translation>
-        </message>
-        <message>
-            <source>Names the new run — becomes the runs/&lt;id&gt;/ directory (empty: automatic from task and structure).</source>
-            <translation>命名新计算——将成为 runs/&lt;id&gt;/ 目录名（留空：按计算类型与结构自动命名）。</translation>
-        </message>
-        <message>
             <source>No Project Open</source>
             <translation>未打开项目</translation>
         </message>
@@ -1428,19 +1409,115 @@ Files: {}</source>
             <translation>已在项目中创建计算 {}。
 
 文件：{}</translation>
-        </message>
-    <message><source>{}
-
-Partially written files were removed.</source><translation>{}
-
-已删除本次已写入的文件.</translation></message><message>
+        </message><message>
     <source>Not Periodic</source>
     <translation>非周期结构</translation>
 </message>
 <message>
     <source>The structure is not periodic. Close the dialog, wrap the structure in a periodic cell and try again.</source>
     <translation>当前结构不是周期性的。请关闭此对话框，先将结构包裹为周期性晶胞后再试。</translation>
-</message></context>
+</message>
+        <message>
+            <source>Browse…</source>
+            <translation>浏览…</translation>
+        </message>
+        <message>
+            <source>Calculation type</source>
+            <translation>计算类型</translation>
+        </message>
+        <message>
+            <source>Choose a POTCAR library first.</source>
+            <translation>请先选择 POTCAR 赝势库。</translation>
+        </message>
+        <message>
+            <source>Choose a project to continue</source>
+            <translation>请先新建或打开项目</translation>
+        </message>
+        <message>
+            <source>Create Run</source>
+            <translation>创建任务</translation>
+        </message>
+        <message>
+            <source>Create and Run Locally…</source>
+            <translation>创建并本地运行…</translation>
+        </message>
+        <message>
+            <source>Export Files</source>
+            <translation>导出文件</translation>
+        </message>
+        <message>
+            <source>Files only</source>
+            <translation>仅导出文件</translation>
+        </message>
+        <message>
+            <source>Inputs in use</source>
+            <translation>输入文件正在使用</translation>
+        </message>
+        <message>
+            <source>New Calculation &amp; Input Files</source>
+            <translation>新建任务与输入文件</translation>
+        </message>
+        <message>
+            <source>New Project…</source>
+            <translation>新建项目…</translation>
+        </message>
+        <message>
+            <source>Open Project…</source>
+            <translation>打开项目…</translation>
+        </message>
+        <message>
+            <source>Output folder</source>
+            <translation>输出目录</translation>
+        </message>
+        <message>
+            <source>Project run</source>
+            <translation>项目任务</translation>
+        </message>
+        <message>
+            <source>Replace input files?</source>
+            <translation>替换输入文件？</translation>
+        </message>
+        <message>
+            <source>Run name</source>
+            <translation>任务名称</translation>
+        </message>
+        <message>
+            <source>Run {} is active. Choose another folder.</source>
+            <translation>任务 {} 正在运行，请选择其他目录。</translation>
+        </message>
+        <message>
+            <source>Save Structure As…</source>
+            <translation>结构另存为…</translation>
+        </message>
+        <message>
+            <source>Save {}…</source>
+            <translation>单独保存 {}…</translation>
+        </message>
+        <message>
+            <source>Saved {}</source>
+            <translation>已保存 {}</translation>
+        </message>
+        <message>
+            <source>These files already exist in {}. Replace them?
+
+{}</source>
+            <translation>目录 {} 中已有以下文件，是否替换？
+
+{}</translation>
+        </message>
+        <message>
+            <source>Use the suggested name</source>
+            <translation>恢复默认任务名</translation>
+        </message>
+        <message>
+            <source>Writes files without creating a project run</source>
+            <translation>仅写入所选目录，不在项目里创建任务</translation>
+        </message>
+        <message>
+            <source>{}  ·  {} atoms</source>
+            <translation>{}  ·  {} 个原子</translation>
+        </message>
+    </context>
     <context>
         <name>PoscarPanel</name>
         <message>
@@ -1813,10 +1890,6 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
     <context>
         <name>MeasurementPanel</name>
         <message>
-            <source>Measurements</source>
-            <translation>测量</translation>
-        </message>
-        <message>
             <source>Clear All</source>
             <translation>全部清除</translation>
         </message>
@@ -1831,6 +1904,10 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
         <message>
             <source>Dihedral</source>
             <translation>二面角</translation>
+        </message>
+        <message>
+            <source>Select a measurement tool, then click atoms in the 3D view.</source>
+            <translation>选择测量工具，再点击三维视图中的原子。</translation>
         </message>
     </context>
     <context>
@@ -1896,16 +1973,16 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
             <translation>MAGMOM</translation>
         </message>
         <message>
-            <source>MAGMOM (initial magnetic moments)</source>
-            <translation>MAGMOM（初始磁矩）</translation>
-        </message>
-        <message>
             <source>Set initial magnetic moments per atom (VASP MAGMOM); unset atoms are written as 0.0</source>
             <translation>设置每原子初始磁矩（VASP MAGMOM）；未设置的原子写为 0.0</translation>
         </message>
         <message>
             <source>Initial magnetic moment in μB (e.g. 5 or -5)</source>
             <translation>初始磁矩（μB，如 5 或 -5）</translation>
+        </message>
+        <message>
+            <source>Initial moment</source>
+            <translation>初始磁矩</translation>
         </message>
     </context>
     <context>
@@ -2549,14 +2626,6 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
 <context>
     <name>WelcomePage</name>
     <message>
-        <source>VASPen</source>
-        <translation>VASPen</translation>
-    </message>
-    <message>
-        <source>Visual structure modeling for VASP</source>
-        <translation>面向 VASP 的可视化结构建模</translation>
-    </message>
-    <message>
         <source>Recent Projects</source>
         <translation>最近项目</translation>
     </message>
@@ -2608,7 +2677,15 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <source>Drag and drop a structure file anywhere in this window.</source>
         <translation>将结构文件拖放到本窗口任意位置即可打开。</translation>
     </message>
-</context>
+        <message>
+            <source>Choose a structure to export input files or start a local calculation.</source>
+            <translation>选择结构，准备输入文件或在本地运行 VASP。</translation>
+        </message>
+        <message>
+            <source>New Calculation…</source>
+            <translation>新建任务…</translation>
+        </message>
+    </context>
     <context>
         <name>ProjectPanel</name>
         <message>
@@ -2630,10 +2707,6 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Runs</source>
             <translation>计算</translation>
-        </message>
-        <message>
-            <source>Open a project (File → Open Project) or let the AI create runs — new runs appear here in real time.</source>
-            <translation>打开一个项目（文件 → 打开项目），或让 AI 创建计算——新计算会实时出现在这里。</translation>
         </message>
         <message>
             <source>Set Status</source>
@@ -2684,12 +2757,64 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
             <translation>该计算已包含 VASP 输出文件——将一并删除。</translation>
         </message>
         <message>
-            <source>Run Locally</source>
-            <translation>本地运行</translation>
-        </message>
-        <message>
             <source>Stop Job</source>
             <translation>停止任务</translation>
+        </message>
+        <message>
+            <source>Choose File → New Project or Open Project to run VASP locally.</source>
+            <translation>从“文件”菜单新建或打开项目，即可在本地运行 VASP。</translation>
+        </message>
+        <message>
+            <source>Run Locally…</source>
+            <translation>本地运行…</translation>
+        </message>
+        <message>
+            <source>View Job</source>
+            <translation>查看运行状态</translation>
+        </message>
+        <message>
+            <source>View Output</source>
+            <translation>查看输出</translation>
+        </message>
+        <message>
+            <source>Click New Calculation to prepare the first run.</source>
+            <translation>点击“新建任务”，准备第一次计算。</translation>
+        </message>
+        <message>
+            <source>New Calculation…</source>
+            <translation>新建任务…</translation>
+        </message>
+        <message>
+            <source>binary</source>
+            <translation>二进制</translation>
+        </message>
+        <message>
+            <source>done</source>
+            <translation>已结束</translation>
+        </message>
+        <message>
+            <source>failed</source>
+            <translation>失败</translation>
+        </message>
+        <message>
+            <source>inputs-ready</source>
+            <translation>已准备</translation>
+        </message>
+        <message>
+            <source>running</source>
+            <translation>运行中</translation>
+        </message>
+        <message>
+            <source>structure</source>
+            <translation>结构</translation>
+        </message>
+        <message>
+            <source>submitted</source>
+            <translation>已提交</translation>
+        </message>
+        <message>
+            <source>text</source>
+            <translation>文本</translation>
         </message>
     </context>
 
@@ -2707,6 +2832,26 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Show in Explorer</source>
             <translation>在资源管理器中显示</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Follow latest output</source>
+            <translation>跟随最新输出</translation>
+        </message>
+        <message>
+            <source>[read error: {}]</source>
+            <translation>[读取失败：{}]</translation>
+        </message>
+        <message>
+            <source>[…older content truncated]</source>
+            <translation>[…已省略前面的内容]</translation>
+        </message>
+        <message>
+            <source>{}  ({} bytes)</source>
+            <translation>{} （{} 字节）</translation>
         </message>
     </context>
     <context>
@@ -2823,6 +2968,14 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
             <source>pseudo-H marks a pseudo-hydrogen embedded in an *_h potential (it fills the empty d-band) — it is not a real hydrogen in the structure.</source>
             <translation>pseudo-H 表示 *_h 类赝势内嵌的赝氢（用于填充空 d 带）——不是结构中的真实氢。</translation>
         </message>
+        <message>
+            <source>Inputs are read-only while this run is marked running. Reopen the editor after it finishes.</source>
+            <translation>任务标记为运行中，输入文件只读。计算结束后可重新打开编辑器进行修改。</translation>
+        </message>
+        <message>
+            <source>Marking this run done requires CONTCAR or OSZICAR. The input files have not been changed.</source>
+            <translation>找不到 CONTCAR 或 OSZICAR，无法将任务标记为已完成。输入文件未修改。</translation>
+        </message>
     </context>
     <context>
         <name>StructurePickerDialog</name>
@@ -2837,6 +2990,195 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>(No structures registered — add some to the project first.)</source>
             <translation>（项目尚未登记任何结构——请先添加。）</translation>
+        </message>
+    </context>
+    <context>
+        <name>JobPanel</name>
+        <message>
+            <source>Elapsed</source>
+            <translation>用时</translation>
+        </message>
+        <message>
+            <source>Exit code {}</source>
+            <translation>退出码 {}</translation>
+        </message>
+        <message>
+            <source>Failed</source>
+            <translation>失败</translation>
+        </message>
+        <message>
+            <source>Finished</source>
+            <translation>已结束</translation>
+        </message>
+        <message>
+            <source>No output was written.</source>
+            <translation>进程已结束，未写入日志。</translation>
+        </message>
+        <message>
+            <source>Process started. Waiting for output from VASP…</source>
+            <translation>进程已启动，正在等待 VASP 输出…</translation>
+        </message>
+        <message>
+            <source>Running</source>
+            <translation>运行中</translation>
+        </message>
+        <message>
+            <source>Save failed</source>
+            <translation>回写失败</translation>
+        </message>
+        <message>
+            <source>Select a run in the project and click Run Locally.</source>
+            <translation>在项目面板中选择任务，点击“本地运行”。</translation>
+        </message>
+        <message>
+            <source>Serial</source>
+            <translation>串行</translation>
+        </message>
+        <message>
+            <source>Status</source>
+            <translation>状态</translation>
+        </message>
+        <message>
+            <source>Stop Job</source>
+            <translation>停止任务</translation>
+        </message>
+        <message>
+            <source>Stopped</source>
+            <translation>已停止</translation>
+        </message>
+        <message>
+            <source>Stopping…</source>
+            <translation>正在停止…</translation>
+        </message>
+        <message>
+            <source>View Output</source>
+            <translation>查看输出</translation>
+        </message>
+        <message>
+            <source>{} MPI ranks</source>
+            <translation>{} 个 MPI 进程</translation>
+        </message>
+        <message>
+            <source>1 MPI rank</source>
+            <translation>1 个 MPI 进程</translation>
+        </message>
+        <message>
+            <source>Run / Project</source>
+            <translation>计算任务 / 项目</translation>
+        </message>
+    </context>
+    <context>
+        <name>LocalRunDialog</name>
+        <message>
+            <source>All required files found</source>
+            <translation>所需文件已齐全</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>浏览…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Cannot find bin/{}. Check the folder or executable.</source>
+            <translation>未找到 bin/{}，请检查安装目录或切换可执行程序。</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>重新检查</translation>
+        </message>
+        <message>
+            <source>Choose the VASP installation folder</source>
+            <translation>选择 VASP 安装目录</translation>
+        </message>
+        <message>
+            <source>Choose your VASP folder to continue.</source>
+            <translation>请先选择 VASP 安装目录。</translation>
+        </message>
+        <message>
+            <source>Executable</source>
+            <translation>可执行程序</translation>
+        </message>
+        <message>
+            <source>Folder containing bin/</source>
+            <translation>请选择包含 bin 子目录的安装目录</translation>
+        </message>
+        <message>
+            <source>Inputs</source>
+            <translation>输入文件</translation>
+        </message>
+        <message>
+            <source>Launch</source>
+            <translation>运行方式</translation>
+        </message>
+        <message>
+            <source>Live log in vasp.out</source>
+            <translation>实时日志写入 vasp.out</translation>
+        </message>
+        <message>
+            <source>MPI ranks</source>
+            <translation>MPI 进程数</translation>
+        </message>
+        <message>
+            <source>MPI · 1 rank</source>
+            <translation>MPI · 1 个进程</translation>
+        </message>
+        <message>
+            <source>MPI · {} ranks</source>
+            <translation>MPI · {} 个进程</translation>
+        </message>
+        <message>
+            <source>Missing or empty: {}</source>
+            <translation>文件缺失或为空：{}</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>输出</translation>
+        </message>
+        <message>
+            <source>Previous output found. Running again replaces vasp.out and may overwrite other results.</source>
+            <translation>已有计算输出。重新运行将重写 vasp.out，也可能覆盖其他计算结果。</translation>
+        </message>
+        <message>
+            <source>Run Locally</source>
+            <translation>本地运行</translation>
+        </message>
+        <message>
+            <source>Run again</source>
+            <translation>重新运行</translation>
+        </message>
+        <message>
+            <source>Serial · 1 process (mpiexec not found in bin/)</source>
+            <translation>串行 · 1 个进程（bin 目录下未找到 mpiexec）</translation>
+        </message>
+        <message>
+            <source>Start calculation</source>
+            <translation>开始计算</translation>
+        </message>
+        <message>
+            <source>VASP folder</source>
+            <translation>VASP 安装目录</translation>
+        </message>
+        <message>
+            <source>Working directory</source>
+            <translation>工作目录</translation>
+        </message>
+    </context>
+    <context>
+        <name>BrandPanel</name>
+        <message>
+            <source>Loading structure tools…</source>
+            <translation>正在加载结构工具…</translation>
+        </message>
+        <message>
+            <source>Preparing the workspace…</source>
+            <translation>正在准备工作区…</translation>
+        </message>
+        <message>
+            <source>Structure modeling and VASP calculations</source>
+            <translation>晶体结构建模与 VASP 计算</translation>
         </message>
     </context>
 </TS>

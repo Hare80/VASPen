@@ -26,7 +26,6 @@ from collections import Counter
 
 import numpy as np
 from ase import Atoms
-from ase.constraints import FixAtoms, FixScaled
 from PySide6.QtCore import QCoreApplication
 
 
@@ -186,6 +185,10 @@ def constraints_to_fixed_flags(atoms: Atoms) -> np.ndarray:
     POSCAR into the NEB flow.
     """
     flags = np.zeros((len(atoms), 3), dtype=bool)
+    if not atoms.constraints:
+        return flags
+    from ase.constraints import FixAtoms, FixScaled
+
     for constraint in atoms.constraints:
         if isinstance(constraint, FixAtoms):
             flags[np.atleast_1d(constraint.index), :] = True
@@ -273,6 +276,8 @@ def _attach_frozen(frames: list[Atoms], frozen_mask: np.ndarray) -> None:
     frozen_idx = np.flatnonzero(frozen_mask)
     if len(frozen_idx) == 0:
         return
+    from ase.constraints import FixAtoms
+
     for frame in frames:
         frame.constraints = [FixAtoms(indices=frozen_idx.tolist())]
 

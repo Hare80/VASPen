@@ -76,6 +76,16 @@ class _ElementDelegate(QStyledItemDelegate):
         return editor
 
 
+class _CoordinateDelegate(QStyledItemDelegate):
+    """Trim insignificant zeros for display only. Keep six digits in the editor."""
+
+    def displayText(self, value, locale):
+        text = str(value)
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text == "-0" else text
+
+
 class StructureTreePanel(QWidget):
     """Left-dock panel: cell parameters + atom table."""
 
@@ -107,6 +117,10 @@ class StructureTreePanel(QWidget):
         self._table = QTableWidget(0, 5)
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
+        for col in (0, 1):
+            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self._table.setObjectName("atomTable")
+        self._table.verticalHeader().setDefaultSectionSize(25)
         self._table.verticalHeader().setVisible(False)
         self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -118,6 +132,8 @@ class StructureTreePanel(QWidget):
         self._table.cellChanged.connect(self._on_cell_changed)
         # Element column: inline editor with symbol autocomplete.
         self._table.setItemDelegateForColumn(1, _ElementDelegate(self._table))
+        for col in (2, 3, 4):
+            self._table.setItemDelegateForColumn(col, _CoordinateDelegate(self._table))
         self._table.itemSelectionChanged.connect(self._on_selection_changed)
         layout.addWidget(self._table, 1)
 
@@ -220,6 +236,7 @@ class StructureTreePanel(QWidget):
 
                 for j in range(3):
                     val_item = QTableWidgetItem(f"{values[i, j]:.6f}")
+                    val_item.setToolTip(val_item.text())
                     if model.is_fixed(i):
                         # Frozen atoms: coordinate cells are read-only
                         # (the element column stays editable).

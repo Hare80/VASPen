@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 
 from vaspen.utils.logger import logger
 
@@ -54,6 +54,14 @@ def current_theme() -> str:
 def is_dark() -> bool:
     """Whether the currently applied theme is dark."""
     return _current == "dark"
+
+
+def input_font() -> QFont:
+    """Keep columns aligned in input previews and process output."""
+    font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+    font.setFamilies(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", font.family()])
+    font.setStyleHint(QFont.Monospace)
+    return font
 
 
 # ----------------------------------------------------------------------
@@ -94,8 +102,8 @@ def _palette(
         QPalette.ColorRole.Shadow: shadow,
     }
     for role, color in roles.items():
-        for group in (QPalette.ColorGroup.Active,
-                      QPalette.ColorGroup.Inactive):
+        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                      QPalette.ColorGroup.Disabled):
             pal.setColor(group, role, QColor(color))
     # Input fields sit slightly apart from the panel base in dark mode.
     pal.setColor(QPalette.ColorGroup.Active, QPalette.ColorRole.Base,
@@ -116,17 +124,17 @@ def _palette(
 
 _PALETTES = {
     "light": _palette(
-        window="#f0f0f0", base="#ffffff", text="#1a1a1a",
-        button="#e8e8e8", button_text="#1a1a1a", highlight="#0078d4",
-        border_mid="#dcdcdc", disabled="#8a8a8a", input_base="#ffffff",
+        window="#f3f6fa", base="#ffffff", text="#1e304b",
+        button="#e9eff7", button_text="#1e304b", highlight="#1663c6",
+        border_mid="#cbd6e5", disabled="#8191a7", input_base="#ffffff",
         bright_text="#c00000", light="#ffffff", dark="#a0a0a0",
         shadow="#808080",
     ),
     "dark": _palette(
         # Window matches the GL dark background default (#1e1e24).
-        window="#1e1e24", base="#26262e", text="#e8e8ee",
-        button="#2e2e38", button_text="#e8e8ee", highlight="#3179b8",
-        border_mid="#2a2a33", disabled="#6f6f7a", input_base="#16161c",
+        window="#1e1e24", base="#252931", text="#edf2fb",
+        button="#2e343f", button_text="#edf2fb", highlight="#1c65ba",
+        border_mid="#434e61", disabled="#8591a5", input_base="#191d25",
         bright_text="#ff5555", light="#3a3a46", dark="#16161c",
         shadow="#0d0d12",
     ),
@@ -157,10 +165,12 @@ def apply_theme(app, theme_name: str) -> None:
         raise ValueError(f"unknown theme {theme_name!r} (expected one of {THEMES})")
     # Order matters: setStyle resets the palette (Fusion initializes
     # its own), so style → palette → stylesheet.
-    app.setStyle("Fusion")
+    from vaspen.ui.icons import WorkbenchStyle
+
+    _current = theme_name
+    app.setStyle(WorkbenchStyle())
     app.setPalette(build_palette(theme_name))
     app.setStyleSheet(load_qss(theme_name))
-    _current = theme_name
 
 
 def sync_background_for_theme(rs, theme_name: str):
@@ -180,15 +190,20 @@ def sync_background_for_theme(rs, theme_name: str):
         RenderSettings,
     )
 
-    current = tuple(rs.background_color)
-    if theme_name == "dark":
-        if current == BACKGROUND_LIGHT:
-            new = RenderSettings.from_dict(rs.to_dict())
-            new.background_color = BACKGROUND_DARK
-            return new
-    elif theme_name == "light":
-        if current == BACKGROUND_DARK:
-            new = RenderSettings.from_dict(rs.to_dict())
-            new.background_color = BACKGROUND_LIGHT
-            return new
-    return rs
+    if tuple(rs.background_color) not in (BACKGROUND_LIGHT, BACKGROUND_DARK):
+        return rs
+    dark = theme_name == "dark"
+    background = BACKGROUND_DARK if dark else BACKGROUND_LIGHT
+    changes = {}
+    if tuple(rs.background_color) != background:
+        changes["background_color"] = background
+    if not rs.background_gradient:
+        # Old dark presets inherited the light preset's black lines.
+        # Switch only those defaults, preserving any custom overlay colors.
+        black = (0.0, 0.0, 0.0)
+        for key, light_ink in (("cell_color", (0.57, 0.68, 0.82)),
+                               ("measurement_color", (0.9, 0.94, 1.0))):
+            previous, target = (black, light_ink) if dark else (light_ink, black)
+            if tuple(getattr(rs, key)) == previous:
+                changes[key] = target
+    return RenderSettings.from_dict({**rs.to_dict(), **changes}) if changes else rs

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -44,6 +44,7 @@ from vaspen.core.vasp_input import (
 )
 from vaspen.ui.menu_button import MenuButton
 from vaspen.utils.config import AppConfig
+from vaspen.utils.theme import input_font
 
 
 class IncarEditorPanel(QWidget):
@@ -61,7 +62,7 @@ class IncarEditorPanel(QWidget):
     #: preset selector ("custom" included).
     preset_changed = Signal(str)
 
-    def __init__(self, structure_model=None, parent=None) -> None:
+    def __init__(self, structure_model=None, parent=None, *, show_preset=True) -> None:
         super().__init__(parent)
         self._structure_model = structure_model
         self._tags: dict[str, str] = {}
@@ -69,10 +70,10 @@ class IncarEditorPanel(QWidget):
         self._preset_key: str = "scf"
         self._preview_dirty = False
 
-        self._build_ui()
+        self._build_ui(show_preset=show_preset)
         self._load_preset("scf")
 
-    def _build_ui(self) -> None:
+    def _build_ui(self, *, show_preset: bool) -> None:
         layout = QVBoxLayout(self)
 
         # ── Top: Preset selector ──
@@ -92,6 +93,8 @@ class IncarEditorPanel(QWidget):
         ])
         self._preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         top_row.addWidget(self._preset_combo)
+        self._calc_type_label.setVisible(show_preset)
+        self._preset_combo.setVisible(show_preset)
         top_row.addStretch()
 
         self._encut_estimate_btn = QPushButton(self.tr("Estimate ENCUT from POTCAR"))
@@ -99,7 +102,8 @@ class IncarEditorPanel(QWidget):
         self._encut_estimate_btn.clicked.connect(self._estimate_encut)
         top_row.addWidget(self._encut_estimate_btn)
 
-        layout.addLayout(top_row)
+        if show_preset:
+            layout.addLayout(top_row)
 
         # ── Middle: Tag table ──
         self._table = QTableWidget(0, 3)
@@ -110,7 +114,7 @@ class IncarEditorPanel(QWidget):
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self._table.itemChanged.connect(self._update_preview)
-        layout.addWidget(self._table, 1)
+        layout.addWidget(self._table, 3)
 
         # Tag manipulation buttons
         tag_btn_row = QHBoxLayout()
@@ -124,6 +128,10 @@ class IncarEditorPanel(QWidget):
         tag_btn_row.addWidget(self._remove_tag_btn)
         tag_btn_row.addWidget(self._reset_btn)
         tag_btn_row.addStretch()
+        if not show_preset:
+            # The unified dialog already owns a calculation type selector.
+            # Move the remaining command onto the table's action row.
+            tag_btn_row.addLayout(top_row)
         layout.addLayout(tag_btn_row)
 
         # ── Bottom: Preview (editable — sync back via the button) ──
@@ -139,10 +147,10 @@ class IncarEditorPanel(QWidget):
         layout.addLayout(preview_row)
 
         self._preview = QTextEdit()
-        self._preview.setFontFamily("Consolas, monospace")
+        self._preview.setFont(input_font())
         self._preview.setMaximumHeight(200)
         self._preview.textChanged.connect(self._on_preview_text_changed)
-        layout.addWidget(self._preview)
+        layout.addWidget(self._preview, 2)
 
     # ------------------------------------------------------------------
     # Language switching (embedded in the non-modal generate dialog)
@@ -188,17 +196,20 @@ class IncarEditorPanel(QWidget):
         preset_tags = {
             k.casefold() for k in INCAR_PRESETS.get(self._preset_key, {})
         }
-        for row in range(self._table.rowCount()):
-            item = self._table.item(row, 0)
-            desc_item = self._table.item(row, 2)
-            if item is None or desc_item is None:
-                continue
-            tag = item.text()
-            desc_item.setText(
-                INCAR_TAG_DESCRIPTIONS.get(tag, "")
-                if tag.casefold() in preset_tags or tag not in self._custom_tags
-                else self.tr("Custom tag"))
-        self._update_preview()
+        # Updating descriptions must not fire itemChanged and replace
+        # a hand-edited INCAR with the older contents of the table.
+        with QSignalBlocker(self._table):
+            for row in range(self._table.rowCount()):
+                item = self._table.item(row, 0)
+                desc_item = self._table.item(row, 2)
+                if item is None or desc_item is None:
+                    continue
+                tag = item.text()
+                desc_item.setText(
+                    INCAR_TAG_DESCRIPTIONS.get(tag, "")
+                    if tag.casefold() in preset_tags or tag not in self._custom_tags
+                    else self.tr("Custom tag"))
+                desc_item.setToolTip(desc_item.text())
 
     # ------------------------------------------------------------------
     # Preset handling
@@ -304,6 +315,7 @@ class IncarEditorPanel(QWidget):
             # Description
             desc = INCAR_TAG_DESCRIPTIONS.get(tag, "")
             desc_item = QTableWidgetItem(desc)
+            desc_item.setToolTip(desc)
             desc_item.setFlags(desc_item.flags() & ~Qt.ItemIsEditable)
             self._table.setItem(row, 2, desc_item)
 

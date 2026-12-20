@@ -31,10 +31,13 @@ import json
 import os
 import re
 import shutil
+import tempfile
+import threading
 import time
 from pathlib import Path
 
 from vaspen import __version__
+from vaspen.core.input_files import write_inputs
 
 SCHEMA_VERSION = 1
 
@@ -49,7 +52,9 @@ RUNS_DIR = "runs"
 
 def slugify(text: str) -> str:
     """Windows-safe lowercase slug: [a-z0-9-], collapsed separators."""
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    # Keep letters from all scripts. Chinese task names must not all
+    # turn into the same generic "item" after the numeric prefix.
+    slug = re.sub(r"[\W_]+", "-", text.lower()).strip("-")
     return slug or "item"
 
 
@@ -64,6 +69,10 @@ def sha256_file(path: str | Path) -> str:
 
 class Project:
     """One on-disk project directory bound to its manifest."""
+
+    # The GUI and job monitor threads may hold different Project
+    # instances for the same folder after a close/reopen.
+    _manifest_lock = threading.RLock()
 
     def __init__(self, root: Path, manifest: dict) -> None:
         self._root = root
@@ -256,18 +265,19 @@ class Project:
         entry = self.add_structure(src, metadata=metadata)
         return entry["id"], entry["digest"]
 
+    def next_run_id(self, name: str) -> str:
+        """Preview the same id that add_run will allocate."""
+        return f"{self.next_run_number():03d}-{slugify(name)}"
+
     def add_run(self, slug: str, rtype: str, params: dict,
                 structure_id: str, structure_digest: str,
-                via: str) -> dict:
-        """Register a run directory (the caller writes the VASP files
-        into it) with its provenance card."""
-        number = self.next_run_number()
-        run_id = f"{number:03d}-{slugify(slug)}"
+                via: str, *, inputs: dict[str, str] | None = None) -> dict:
+        """Publish the run card and any prepared inputs as one directory."""
+        run_id = self.next_run_id(slug)
         run_dirname = run_id
         run_dir = self._root / RUNS_DIR / run_dirname
         if run_dir.exists():
             raise ValueError(f"Run directory already exists: {run_dir}")
-        run_dir.mkdir(parents=True)
         card = {
             "id": run_id,
             "type": rtype,
@@ -282,8 +292,6 @@ class Project:
             "status": "inputs-ready",
             "created": _now(),
         }
-        (run_dir / "run.json").write_text(
-            json.dumps(card, indent=2) + "\n", encoding="utf-8")
         entry = {
             "id": run_id,
             "dir": run_dirname,
@@ -292,8 +300,25 @@ class Project:
             "status": "inputs-ready",
             "created": card["created"],
         }
-        self._manifest["runs"].append(entry)
-        self._write_manifest()
+        # The panel must never see an inputs-ready run after a failed
+        # export. Keep the staging directory on the same filesystem.
+        run_dir.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=run_dir.parent, prefix=".new-") as tmp:
+            staged = Path(tmp) / "run"
+            staged.mkdir()
+            if inputs:
+                write_inputs(staged, inputs)
+            (staged / "run.json").write_text(
+                json.dumps(card, indent=2) + "\n", encoding="utf-8")
+            with self._manifest_lock:
+                staged.rename(run_dir)
+                self._manifest["runs"].append(entry)
+                try:
+                    self._write_manifest()
+                except OSError:
+                    self._manifest["runs"].remove(entry)
+                    run_dir.rename(staged)
+                    raise
         return {**entry, "card": card}
 
     def remove_run(self, run_id: str, force: bool = False) -> None:
@@ -351,20 +376,48 @@ class Project:
                     "Status 'done' needs calculation outputs "
                     "(CONTCAR/OSZICAR) in the run directory — run the "
                     "calculation first, or use 'failed'.")
-        entry["status"] = status
-        entry["status_changed"] = _now()
+        with self._manifest_lock:
+            previous = dict(entry)
+            entry["status"] = status
+            entry["status_changed"] = _now()
+            try:
+                self._write_manifest()
+            except OSError:
+                entry.clear()
+                entry.update(previous)
+                raise
         # keep the provenance card in sync
         card_path = self.run_dir(run_id) / "run.json"
         if card_path.exists():
             try:
                 card = json.loads(card_path.read_text("utf-8"))
-                card["status"] = status
-                card_path.write_text(
-                    json.dumps(card, indent=2) + "\n", encoding="utf-8")
-            except (OSError, json.JSONDecodeError):
+                if isinstance(card, dict):
+                    card["status"] = status
+                    card_path.write_text(
+                        json.dumps(card, indent=2) + "\n", encoding="utf-8")
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 pass  # panel metadata is authoritative; card is best-effort
-        self._write_manifest()
         return dict(entry)
+
+    def finish_local_run(self, run_id: str, status: str,
+                         current: Project | None) -> None:
+        """Commit an exit to its original folder, even after a switch.
+
+        The folder may have been reopened, edited and closed again.
+        Merge just the exit into the latest manifest, then mirror it to
+        in-memory views without saving a potentially stale project.
+        """
+        with self._manifest_lock:
+            latest = Project.load(self._root)
+            entry = latest.run_entry(run_id)
+            if (entry.get("status") != "running"
+                    or entry.get("created") != self.run_entry(run_id).get("created")):
+                raise ValueError(f"Run {run_id} was replaced or reset during execution.")
+            updated = latest.set_run_status(run_id, status, source="executor")
+            self.run_entry(run_id).update(updated)
+            if (current is not None and current is not self
+                    and current.root.resolve() == self.root.resolve()):
+                current.run_entry(run_id).update(updated)
 
     def _has_outputs(self, run_id: str) -> bool:
         """CONTCAR/OSZICAR anywhere in the run dir (NEB frames
@@ -379,9 +432,10 @@ class Project:
             return {}
         try:
             card = json.loads(card_path.read_text("utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return {}
-        return dict(card.get("parameters", {}))
+        params = card.get("parameters") if isinstance(card, dict) else None
+        return params if isinstance(params, dict) else {}
 
     def update_run_parameters(self, run_id: str, parameters: dict,
                               replace: bool = False) -> dict:
@@ -515,11 +569,12 @@ class Project:
 
     def _write_manifest(self) -> None:
         """Atomic manifest write — a crash never leaves half a file."""
-        target = self._root / MANIFEST_NAME
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(
-            json.dumps(self._manifest, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, target)
+        with self._manifest_lock:
+            target = self._root / MANIFEST_NAME
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_text(
+                json.dumps(self._manifest, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, target)
 
 
 def _now() -> str:

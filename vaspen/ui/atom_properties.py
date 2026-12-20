@@ -54,6 +54,7 @@ class AtomPropertiesPanel(QWidget):
 
         layout = QFormLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
+        layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
 
         self._status_label = QLabel(self.tr("No atom selected"))
         self._status_label.setWordWrap(True)
@@ -128,7 +129,7 @@ class AtomPropertiesPanel(QWidget):
         # (mixed state shows as partially checked).
         self._magmom_check = QCheckBox(self.tr("MAGMOM"))
         self._magmom_check.toggled.connect(self._on_magmom_toggled)
-        self._magmom_caption = QLabel(self.tr("MAGMOM (initial magnetic moments)"))
+        self._magmom_caption = QLabel(self.tr("Initial moment"))
         self._magmom_caption.setToolTip(self.tr(
             "Set initial magnetic moments per atom (VASP MAGMOM); "
             "unset atoms are written as 0.0"))
@@ -234,7 +235,7 @@ class AtomPropertiesPanel(QWidget):
         self._fixed_check.setText(self.tr("Fixed"))
         self._fixed_caption.setText(self.tr("Fixed (selective dynamics)"))
         self._magmom_check.setText(self.tr("MAGMOM"))
-        self._magmom_caption.setText(self.tr("MAGMOM (initial magnetic moments)"))
+        self._magmom_caption.setText(self.tr("Initial moment"))
         self._magmom_caption.setToolTip(self.tr(
             "Set initial magnetic moments per atom (VASP MAGMOM); "
             "unset atoms are written as 0.0"))
