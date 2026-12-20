@@ -14,7 +14,9 @@ import math
 import numpy as np
 from ase.data import chemical_symbols
 
-from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtCore import (
+    QAbstractTableModel, QEvent, QItemSelection, QItemSelectionModel, QModelIndex, Qt,
+)
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -27,8 +29,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QStyledItemDelegate,
-    QTableWidget,
-    QTableWidgetItem,
+    QTableView,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -37,7 +38,6 @@ from PySide6.QtWidgets import (
 from vaspen.core.builder import StructureBuilder
 from vaspen.core.structure import StructureModel
 from vaspen.ui.viewport3d import element_text_color
-from vaspen.utils.logger import logger
 from vaspen.utils.theme import is_dark
 
 
@@ -86,6 +86,79 @@ class _CoordinateDelegate(QStyledItemDelegate):
         return "0" if text == "-0" else text
 
 
+class _AtomTable(QAbstractTableModel):
+    """Expose array snapshots to Qt. Only visible cells need formatting."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self._headers = []
+        self._symbols = []
+        self._values = np.empty((0, 3))
+        self._frozen = np.empty(0, dtype=bool)
+        self._colors = {}
+
+    def update_rows(self, model: StructureModel, headers: list[str], fractional: bool):
+        reset = len(self._symbols) != model.n_atoms
+        if reset:
+            self.beginResetModel()
+        changed_headers = self._headers != headers
+        self._headers = headers
+        self._symbols = model.symbols
+        self._values = model.scaled_positions if fractional else model.positions
+        self._frozen = model.fixed_flags.any(axis=1)
+        self._colors = {}
+        for symbol in set(self._symbols):
+            rgb = element_text_color(symbol, dark=is_dark())
+            self._colors[symbol] = QColor(*(int(c * 255) for c in rgb[:3]))
+        if reset:
+            self.endResetModel()
+        else:
+            if changed_headers:
+                self.headerDataChanged.emit(Qt.Horizontal, 0, 4)
+            if self._symbols:
+                self.dataChanged.emit(self.index(0, 0), self.index(len(self._symbols) - 1, 4))
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._symbols)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else 5
+
+    def headerData(self, section, orientation, role=Qt.DisplayRole):
+        if role == Qt.DisplayRole and orientation == Qt.Horizontal and 0 <= section < len(self._headers):
+            return self._headers[section]
+        return None
+
+    def data(self, index, role=Qt.DisplayRole):
+        if not index.isValid() or index.row() >= len(self._symbols):
+            return None
+        col, row = index.column(), index.row()
+        if role == Qt.ForegroundRole and col == 1:
+            return self._colors[self._symbols[row]]
+        if role not in (Qt.DisplayRole, Qt.EditRole, Qt.ToolTipRole):
+            return None
+        if col == 0:
+            return str(row + 1)
+        if col == 1:
+            return self._symbols[row]
+        return f"{self._values[row, col - 2]:.6f}"
+
+    def flags(self, index):
+        if not index.isValid() or index.row() >= len(self._symbols):
+            return Qt.NoItemFlags
+        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        if index.column() == 1 or (index.column() >= 2 and not self._frozen[index.row()]):
+            flags |= Qt.ItemIsEditable
+        return flags
+
+    def setData(self, index, value, role=Qt.EditRole):
+        if role != Qt.EditRole or not self.flags(index) & Qt.ItemIsEditable:
+            return False
+        if str(value) == self.data(index, Qt.EditRole):
+            return True
+        return self.parent()._apply_edit(index.row(), index.column(), str(value))
+
+
 class StructureTreePanel(QWidget):
     """Left-dock panel: cell parameters + atom table."""
 
@@ -114,11 +187,13 @@ class StructureTreePanel(QWidget):
         layout.addWidget(self._frac_btn)
 
         # ── Atom table ──
-        self._table = QTableWidget(0, 5)
+        self._table = QTableView()
+        self._rows = _AtomTable(self)
+        self._table.setModel(self._rows)
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
         for col in (0, 1):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+            header.setSectionResizeMode(col, QHeaderView.Fixed)
         self._table.setObjectName("atomTable")
         self._table.verticalHeader().setDefaultSectionSize(25)
         self._table.verticalHeader().setVisible(False)
@@ -129,12 +204,11 @@ class StructureTreePanel(QWidget):
         )
         self._table.setContextMenuPolicy(Qt.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._on_context_menu)
-        self._table.cellChanged.connect(self._on_cell_changed)
         # Element column: inline editor with symbol autocomplete.
         self._table.setItemDelegateForColumn(1, _ElementDelegate(self._table))
         for col in (2, 3, 4):
             self._table.setItemDelegateForColumn(col, _CoordinateDelegate(self._table))
-        self._table.itemSelectionChanged.connect(self._on_selection_changed)
+        self._table.selectionModel().selectionChanged.connect(self._on_selection_changed)
         layout.addWidget(self._table, 1)
 
         self.set_model(model)
@@ -186,14 +260,12 @@ class StructureTreePanel(QWidget):
             self._frac_btn.setText(
                 self.tr("Fractional") if self._frac_mode else self.tr("Cartesian"))
 
-            if frac_mode:
-                self._table.setHorizontalHeaderLabels(
-                    [self.tr("Index"), self.tr("Element"), "fx", "fy", "fz"]
-                )
-            else:
-                self._table.setHorizontalHeaderLabels(
-                    [self.tr("Index"), self.tr("Element"), "x (Å)", "y (Å)", "z (Å)"]
-                )
+            headers = [self.tr("Index"), self.tr("Element")]
+            headers.extend(["fx", "fy", "fz"] if frac_mode else ["x (Å)", "y (Å)", "z (Å)"])
+            metrics = self._table.fontMetrics()
+            for col, value in enumerate((str(model.n_atoms), "Mg")):
+                width = max(metrics.horizontalAdvance(s) for s in (headers[col], value))
+                self._table.setColumnWidth(col, width + 12)
 
             # Cell parameters
             if model.n_atoms == 0:
@@ -213,40 +285,8 @@ class StructureTreePanel(QWidget):
                                          self.tr))
                 self._cell_label.setText(text)
 
-            # Atom table
-            symbols = model.symbols
-            values = model.scaled_positions if frac_mode else model.positions
-            self._table.setRowCount(0)
-            self._table.setRowCount(len(symbols))
-            for i, sym in enumerate(symbols):
-                idx_item = QTableWidgetItem(str(i + 1))
-                idx_item.setFlags(idx_item.flags() & ~Qt.ItemIsEditable)
-                self._table.setItem(i, 0, idx_item)
-
-                el_item = QTableWidgetItem(sym)
-                # editable: double-click to change the element (validated
-                # in _on_cell_changed); text color is adjusted for
-                # contrast on the current theme's panel (white H would
-                # be invisible on light, near-black on dark)
-                base = element_text_color(sym, dark=is_dark())
-                el_item.setForeground(QColor(
-                    int(base[0] * 255), int(base[1] * 255), int(base[2] * 255)
-                ))
-                self._table.setItem(i, 1, el_item)
-
-                for j in range(3):
-                    val_item = QTableWidgetItem(f"{values[i, j]:.6f}")
-                    val_item.setToolTip(val_item.text())
-                    if model.is_fixed(i):
-                        # Frozen atoms: coordinate cells are read-only
-                        # (the element column stays editable).
-                        val_item.setFlags(val_item.flags() & ~Qt.ItemIsEditable)
-                    self._table.setItem(i, 2 + j, val_item)
-
-            # Restore selection highlight (multi-select aware)
-            self._select_rows([
-                r for r in model.selected_indices if 0 <= r < self._table.rowCount()
-            ])
+            self._rows.update_rows(model, headers, frac_mode)
+            self._select_rows(model.selected_indices)
         finally:
             self._refreshing = False
 
@@ -262,14 +302,14 @@ class StructureTreePanel(QWidget):
     def _on_selection_changed(self) -> None:
         if self._refreshing:
             return
-        rows = {i.row() for i in self._table.selectedIndexes()}
+        rows = {i.row() for i in self._table.selectionModel().selectedRows()}
         rows = {r for r in rows if 0 <= r < self._model.n_atoms}
         if rows != self._model.selected_indices:
             self._model.set_selection(rows)
 
     def _on_model_selection(self, index: int) -> None:
-        if not self._refreshing and 0 <= index < self._table.rowCount():
-            if self._table.currentRow() != index:
+        if not self._refreshing and 0 <= index < self._rows.rowCount():
+            if self._table.currentIndex().row() != index:
                 self._refreshing = True
                 try:
                     self._table.selectRow(index)
@@ -285,13 +325,20 @@ class StructureTreePanel(QWidget):
         rows whose cells are ALL selected, and a programmatic select
         does not get the SelectRows expansion that mouse clicks do.
         """
-        n_cols = self._table.columnCount()
         selection = QItemSelection()
-        for row in rows:
-            selection.select(
-                self._table.model().index(row, 0),
-                self._table.model().index(row, n_cols - 1),
-            )
+        # One range for a contiguous selection, even for a large supercell.
+        start = previous = None
+        for row in sorted(rows):
+            if not 0 <= row < self._rows.rowCount():
+                continue
+            if start is None:
+                start = row
+            elif row != previous + 1:
+                selection.select(self._rows.index(start, 0), self._rows.index(previous, 4))
+                start = row
+            previous = row
+        if start is not None:
+            selection.select(self._rows.index(start, 0), self._rows.index(previous, 4))
         self._table.selectionModel().select(
             selection, QItemSelectionModel.ClearAndSelect)
 
@@ -300,14 +347,12 @@ class StructureTreePanel(QWidget):
         if self._refreshing:
             return
         sel = self._model.selected_indices
-        rows = {i.row() for i in self._table.selectedIndexes()}
+        rows = {i.row() for i in self._table.selectionModel().selectedRows()}
         if rows == sel:
             return
         self._refreshing = True
         try:
-            self._select_rows(
-                [r for r in sorted(sel) if 0 <= r < self._table.rowCount()]
-            )
+            self._select_rows(sel)
         finally:
             self._refreshing = False
 
@@ -323,76 +368,43 @@ class StructureTreePanel(QWidget):
     # Editing
     # ------------------------------------------------------------------
 
-    def _on_cell_changed(self, row: int, col: int) -> None:
-        """Apply an edited Element (col 1) or x/y/z value (cols 2..4)."""
+    def _apply_edit(self, row: int, col: int, text: str) -> bool:
+        """The structure model owns validation, undo and refresh notifications."""
         if self._refreshing:
-            return
-        item = self._table.item(row, col)
-        if item is None:
-            return
+            return False
         if col == 1:
-            self._change_element(row, item)
-            return
-        if col < 2:
-            return
+            symbol = text.strip().capitalize()
+            if symbol not in chemical_symbols:
+                QMessageBox.warning(
+                    self, self.tr("Invalid Element"),
+                    self.tr("Unknown element: {}").format(text))
+                return False
+            try:
+                StructureBuilder.replace_element(self._model, row, symbol)
+            except (ValueError, TypeError, IndexError) as exc:
+                QMessageBox.warning(self, self.tr("Invalid Element"), str(exc))
+                return False
+            return True
         try:
-            new_value = float(item.text())
+            number = float(text)
+            if not math.isfinite(number):
+                raise ValueError
         except ValueError:
             QMessageBox.warning(
-                self,
-                self.tr("Invalid Position"),
-                self.tr("Position must be a number."),
-            )
-            self.refresh()  # revert the bad text
-            return
-        if not math.isfinite(new_value):
-            # float() accepts "nan"/"inf" — a non-finite position would
-            # poison the camera fit and the written files.
-            QMessageBox.warning(
-                self,
-                self.tr("Invalid Position"),
-                self.tr("Position must be a number."),
-            )
-            self.refresh()
-            return
-        if self._frac_mode and self._model.is_periodic:
-            frac = self._model.scaled_positions[row].copy()
-            frac[col - 2] = new_value
-            try:
-                self._model.set_atom_scaled_position(row, frac)
-            except ValueError as e:  # movement guard (frozen atom) — backstop
-                QMessageBox.warning(self, self.tr("Frozen Atom"), str(e))
-                self.refresh()
-                return
-            logger.debug("Atom %d frac position set to %s", row, frac)
-        else:
-            pos = self._model.positions[row].copy()
-            pos[col - 2] = new_value
-            try:
-                self._model.set_atom_position(row, pos)
-            except ValueError as e:  # movement guard (frozen atom) — backstop
-                QMessageBox.warning(self, self.tr("Frozen Atom"), str(e))
-                self.refresh()
-                return
-            logger.debug("Atom %d moved to %s", row, pos)
-
-    def _change_element(self, row: int, item) -> None:
-        """Validate an edited element symbol and replace the atom."""
-        symbol = item.text().strip().capitalize()
-        if symbol not in chemical_symbols:
-            QMessageBox.warning(
-                self,
-                self.tr("Invalid Element"),
-                self.tr("Unknown element: {}").format(item.text()),
-            )
-            self.refresh()  # revert the bad text
-            return
+                self, self.tr("Invalid Position"),
+                self.tr("Position must be a number."))
+            return False
+        position = self._rows._values[row].copy()
+        position[col - 2] = number
         try:
-            StructureBuilder.replace_element(self._model, row, symbol)
-        except Exception as e:  # noqa: BLE001 — mirror the xyz path
-            QMessageBox.warning(self, self.tr("Invalid Element"), str(e))
-            self.refresh()
-        logger.debug("Atom %d replaced with %s", row, symbol)
+            if self._frac_mode and self._model.is_periodic:
+                self._model.set_atom_scaled_position(row, position)
+            else:
+                self._model.set_atom_position(row, position)
+        except ValueError as exc:
+            QMessageBox.warning(self, self.tr("Frozen Atom"), str(exc))
+            return False
+        return True
 
     def _on_context_menu(self, pos) -> None:
         row = self._table.rowAt(pos.y())

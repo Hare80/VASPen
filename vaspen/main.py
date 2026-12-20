@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QStandardPaths, QTranslator
+from PySide6.QtCore import QLockFile, QStandardPaths, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon, QPixmap
 
@@ -125,6 +126,19 @@ def _claim_instance(app, filepath):
             lock.unlock()
 
 
+def _prepare_file_readers() -> None:
+    """Warm common ASE readers after the first paint, without opening user files."""
+    try:
+        # Loading these modules also imports the shared ASE/SciPy IO stack.
+        # Qt objects and the structure model stay strictly on the main thread.
+        import ase.io.vasp  # noqa: F401
+        import ase.io.cif  # noqa: F401
+        import ase.io.extxyz  # noqa: F401
+    except ImportError:
+        # The normal file-open path reports format-specific failures.
+        logger.debug("Optional reader warmup unavailable", exc_info=True)
+
+
 def main() -> int:
     """Application entry point.
 
@@ -201,6 +215,9 @@ def main() -> int:
             logger.warning("Command-line file not found")
     for path in pending:
         window._on_second_instance_open(path)
+    if cli_filepath is None and not any(pending):
+        warmup = threading.Thread(target=_prepare_file_readers, name="vaspen-io")
+        QTimer.singleShot(0, warmup.start)
 
     logger.info("VASPen started (lang=%s)", lang)
 

@@ -2287,15 +2287,16 @@ class MainWindow(QMainWindow):
         self._config.language = lang
         app = QApplication.instance()
 
-        # Reload the translator, then broadcast LanguageChange to every widget
+        # Qt already propagates LanguageChange from each top-level window
+        # down its widget tree. Dispatch pending events once, rather than
+        # sending one per descendant and repeatedly rebuilding its children.
         app.removeTranslator(self._translator)
         i18n_dir = Path(__file__).parent.parent / "resources" / "i18n"
         qm_path = i18n_dir / f"vaspen_{lang}.qm"
         if qm_path.exists():
             self._translator.load(str(qm_path))
         app.installTranslator(self._translator)
-        for widget in app.allWidgets():
-            app.sendEvent(widget, QEvent(QEvent.Type.LanguageChange))
+        QApplication.sendPostedEvents(None, QEvent.Type.LanguageChange)
 
         self.act_lang_en.setChecked(lang == "en")
         self.act_lang_zh.setChecked(lang == "zh")

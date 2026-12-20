@@ -343,13 +343,13 @@ def test_structure_tree_panel_syncs_with_model(window, monkeypatch):
     window._open_file("fake.xyz")
 
     tree = window._structure_tree
-    assert tree._table.rowCount() == 2
-    assert tree._table.item(1, 1).text() == "H"
+    assert tree._table.model().rowCount() == 2
+    assert tree._table.model().index(1, 1).data() == "H"
     assert "H2" in tree._cell_label.text()
 
     # selecting in 3D highlights the row
     window._structure.select_atom(0)
-    assert tree._table.currentRow() == 0
+    assert tree._table.currentIndex().row() == 0
 
     # selecting a row selects the atom in the model
     tree._table.selectRow(1)
@@ -1514,11 +1514,11 @@ def test_structure_tree_frozen_rows_read_only_coords(window, monkeypatch):
     model.set_fixed(0, True)
     tree = window._structure_tree
     # x/y/z columns (2..4) not editable for the frozen row
-    assert not (tree._table.item(0, 2).flags() & Qt.ItemIsEditable)
+    assert not (tree._table.model().index(0, 2).flags() & Qt.ItemIsEditable)
     # element column stays editable
-    assert tree._table.item(0, 1).flags() & Qt.ItemIsEditable
+    assert tree._table.model().index(0, 1).flags() & Qt.ItemIsEditable
     # free atom rows keep editable coordinates
-    assert tree._table.item(1, 2).flags() & Qt.ItemIsEditable
+    assert tree._table.model().index(1, 2).flags() & Qt.ItemIsEditable
 
 
 # ----------------------------------------------------------------------

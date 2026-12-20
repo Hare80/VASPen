@@ -14,8 +14,31 @@ VASPen is a Python and Qt desktop application for atomic structures, VASP input 
 | Project persistence | `core/project.py`, `ui/run_editor.py` | `test_project.py`, `test_run_editor.py` |
 | Local VASP jobs | `core/runner.py`, `ui/local_run_dialog.py`, `ui/job_panel.py` | `test_runner.py`, `test_local_run_dialog.py`, `test_job_panel.py` |
 | Distribution and guides | `scripts/build.py`, `scripts/manual.py` | `test_build_release.py`, `test_manuals.py` |
+| Large structures | `core/bonds.py`, `ui/structure_tree.py`, `ui/viewport3d.py` | `test_large_structures.py`, `test_bonds.py`, `test_viewport_geometry.py` |
 
 Module paths in the table are relative to `vaspen/` unless they start with `scripts/`. The detailed engineering notes below also retain historical design decisions. Use the release map and [user guides](README.md) for current workflows.
+
+### Loading and rendering performance
+
+The welcome window can start without importing the scientific IO stack.
+When there is no command-line structure, a worker warms the ASE readers
+after the window opens. It reads no project data. Qt models remain on
+the GUI thread. The project tree enumerates files for expanded or
+inspected runs, and resolves provenance tooltips on hover. The atom
+table uses `QAbstractTableModel` over array snapshots.
+
+For axis-aligned cells, pair distances use independent component wraps.
+Oblique cells use ASE in bounded blocks, keeping the directed distances
+for partial periodicity. The 1,000-atom automatic detection cap is unchanged.
+Batching bond cylinders must preserve normals, element colors, vertex
+order and the index range used for picking. View-space depth ordering
+uses cached centers that are recomputed on geometry changes.
+
+The OpenGL 3.3 viewport shares a sphere mesh across opaque atoms.
+Frozen outlines, translucent atoms and small batches retain individual
+draws. The picking pass has its own attributes. For regressions compare
+the same camera and scene with and without instancing. Include both
+CPU preparation and a synchronized GL redraw in any speed report.
 
 ## 2. Tech Stack
 

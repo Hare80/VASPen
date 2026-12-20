@@ -518,8 +518,8 @@ def test_element_column_edit(window, monkeypatch):
     _load(window, monkeypatch, atoms)
     tree = window._structure_tree
 
-    tree._table.item(0, 1).setText("fe")
-    tree._on_cell_changed(0, 1)
+    model = tree._table.model()
+    assert model.setData(model.index(0, 1), "fe")
 
     assert window._structure.symbols[0] == "Fe"
     assert window._structure.n_atoms == 3
@@ -534,11 +534,11 @@ def test_element_column_invalid_reverts(window, monkeypatch):
         staticmethod(lambda *a, **k: None),
     )
 
-    tree._table.item(0, 1).setText("Xx")
-    tree._on_cell_changed(0, 1)
+    model = tree._table.model()
+    assert not model.setData(model.index(0, 1), "Xx")
 
     assert window._structure.symbols[0] == "H"  # unchanged
-    assert tree._table.item(0, 1).text() == "H"  # reverted
+    assert model.index(0, 1).data() == "H"  # reverted
 
 
 def test_element_text_colors_readable():
@@ -769,11 +769,11 @@ def test_frac_button_label_follows_mode(window, monkeypatch, si_bulk):
 
     tree._frac_btn.click()
     assert tree._frac_btn.text() == "Fractional"
-    assert tree._table.horizontalHeaderItem(2).text() == "fx"
+    assert tree._table.model().headerData(2, Qt.Horizontal) == "fx"
 
     tree._frac_btn.click()
     assert tree._frac_btn.text() == "Cartesian"
-    assert tree._table.horizontalHeaderItem(2).text() == "x (Å)"
+    assert tree._table.model().headerData(2, Qt.Horizontal) == "x (Å)"
 
 
 def test_measurement_line_vert_counts(window):
@@ -887,16 +887,16 @@ def test_tree_fractional_toggle(window, monkeypatch, si_bulk):
     assert tree._frac_btn.isEnabled()
 
     tree._frac_btn.click()
-    headers = [tree._table.horizontalHeaderItem(j).text() for j in range(5)]
+    model = tree._table.model()
+    headers = [model.headerData(j, Qt.Horizontal) for j in range(5)]
     assert headers[2] == "fx"
-    assert float(tree._table.item(0, 2).text()) < 1.0  # fractional values
+    assert float(model.index(0, 2).data()) < 1.0  # fractional values
 
-    tree._table.item(0, 2).setText("0.5")
-    tree._on_cell_changed(0, 2)
+    assert model.setData(model.index(0, 2), "0.5")
     assert np.isclose(window._structure.scaled_positions[0][0], 0.5)
 
     tree._frac_btn.click()
-    headers = [tree._table.horizontalHeaderItem(j).text() for j in range(5)]
+    headers = [model.headerData(j, Qt.Horizontal) for j in range(5)]
     assert headers[2] == "x (Å)"
 
 

@@ -92,6 +92,9 @@ class ProjectPanel(QWidget):
         self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self._tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self._tree.itemSelectionChanged.connect(self._update_controls)
+        self._tree.itemExpanded.connect(self._on_expanded)
+        self._tree.setMouseTracking(True)
+        self._tree.itemEntered.connect(self._on_hover)
         self._tree.itemDoubleClicked.connect(self._on_double_clicked)
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._tree.customContextMenuRequested.connect(self._on_context_menu)
@@ -138,6 +141,8 @@ class ProjectPanel(QWidget):
                 item = root.child(i)
                 if item.data(1, Qt.UserRole) == run_id:
                     root.setExpanded(True)
+                    if not item.childCount():
+                        self._update_files(item)
                     self._tree.setCurrentItem(item)
                     self._tree.scrollToItem(item)
                     return
@@ -218,6 +223,8 @@ class ProjectPanel(QWidget):
 
         runs_root = QTreeWidgetItem([self.tr("Runs"), ""])
         runs_root.setIcon(0, icon("project", "accent"))
+        selected_run = (selected_key[1] if selected_key and selected_key[0] == "run-file"
+                        else selected_key[2] if selected_key else None)
         for entry in self._project.runs:
             status = entry.get("status", "")
             item = QTreeWidgetItem([entry["id"], self._status_label(status)])
@@ -230,8 +237,12 @@ class ProjectPanel(QWidget):
             item.setToolTip(1, status)
             item.setData(0, Qt.ItemDataRole.UserRole, "run")
             item.setData(1, Qt.ItemDataRole.UserRole, entry["id"])
-            item.setToolTip(0, entry["id"] + "\n" + self._run_tooltip(entry["id"]))
-            self._update_files(item)
+            item.setToolTip(0, entry["id"])
+            # Do not recursively list every dormant calculation (or
+            # read every run.json) merely to display project headings.
+            item.setChildIndicatorPolicy(QTreeWidgetItem.ShowIndicator)
+            if entry["id"] in expanded or entry["id"] == selected_run:
+                self._update_files(item)
             runs_root.addChild(item)
         self._tree.addTopLevelItem(runs_root)
         runs_root.setExpanded(not groups or groups[1])
@@ -260,6 +271,17 @@ class ProjectPanel(QWidget):
         parent_id = item.parent().text(0) if kind == "run-file" else ""
         return kind, parent_id, item.data(1, Qt.UserRole)
 
+    def _on_expanded(self, item: QTreeWidgetItem) -> None:
+        if item.data(0, Qt.UserRole) == "run":
+            self._update_files(item)
+
+    def _on_hover(self, item: QTreeWidgetItem, column: int) -> None:
+        if column or item.data(0, Qt.UserRole) != "run":
+            return
+        run_id = item.data(1, Qt.UserRole)
+        summary = self._run_tooltip(run_id)
+        item.setToolTip(0, f"{run_id}\n{summary}" if summary else run_id)
+
     def _update_files(self, item: QTreeWidgetItem) -> None:
         run_id = item.data(1, Qt.UserRole)
         folder = self._project.run_dir(run_id)
@@ -287,9 +309,11 @@ class ProjectPanel(QWidget):
         root = self._tree.topLevelItem(1)
         if root is None:
             return
+        selected = self.selected_run()
         for i in range(root.childCount()):
             item = root.child(i)
-            if item.data(1, Qt.UserRole) in run_ids:
+            run_id = item.data(1, Qt.UserRole)
+            if run_id in run_ids and (item.isExpanded() or run_id == selected):
                 self._update_files(item)
         self._update_controls()
 

@@ -14,10 +14,11 @@ materials convention):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 
 import numpy as np
 from ase.data import atomic_numbers, covalent_radii
-from ase.geometry import get_distances
+from ase.geometry import find_mic
 
 # Bond detection constants
 BOND_TOLERANCE = 1.15   # covalent bond if d < (r1 + r2) * tolerance
@@ -113,30 +114,69 @@ def mic_vector(
     instead of its periodic image outside the cell (which reads as a
     bond "to the boundary").
     """
-    d = positions[j] - positions[i]
-    inv_cell = np.linalg.inv(cell)
+    return mic_vectors(positions[[i]], positions[[j]], cell, pbc)[0]
 
-    best_v: np.ndarray | None = None
-    best_len = float("inf")
-    for n1 in (-1, 0, 1):
-        for n2 in (-1, 0, 1):
-            for n3 in (-1, 0, 1):
-                # Only allow shifts along periodic directions
-                if (n1 != 0 and not pbc[0]) or \
-                   (n2 != 0 and not pbc[1]) or \
-                   (n3 != 0 and not pbc[2]):
-                    continue
-                shift = n1 * cell[0] + n2 * cell[1] + n3 * cell[2]
-                v = d + shift
-                length = float(np.linalg.norm(v))
-                if length < best_len - 1e-9:
-                    best_v, best_len = v, length
-                elif abs(length - best_len) <= 1e-9:
-                    # Tie — prefer endpoint inside the home cell
-                    frac = (positions[i] + v) @ inv_cell
-                    if np.all((frac >= 0.0) & (frac < 1.0)):
-                        best_v, best_len = v, length
-    return np.asarray(best_v, dtype=float)
+
+def mic_vectors(
+    starts: np.ndarray, ends: np.ndarray, cell: np.ndarray,
+    pbc: tuple[bool, bool, bool],
+) -> np.ndarray:
+    """Compute the drawing vectors for a whole frame in the original tie order."""
+    delta = np.asarray(ends - starts, dtype=np.float64)
+    if not any(pbc) or not len(delta):
+        return delta
+
+    inv_cell = np.linalg.inv(cell)
+    ranges = [(-1, 0, 1) if periodic else (0,) for periodic in pbc]
+    shifts = np.asarray(list(product(*ranges))) @ cell
+    best = delta + shifts[0]
+    lengths = np.linalg.norm(best, axis=1)
+    # Iterate the at most 27 translations, not the often thousands of bonds.
+    # Use bounded working memory and preserve the scalar 1e-9 tie tolerance.
+    for shift in shifts[1:]:
+        candidate = delta + shift
+        distances = np.linalg.norm(candidate, axis=1)
+        update = distances < lengths - 1e-9
+        ties = np.abs(distances - lengths) <= 1e-9
+        if ties.any():
+            frac = (starts[ties] + candidate[ties]) @ inv_cell
+            update[ties] = np.all((frac >= 0.0) & (frac < 1.0), axis=1)
+        best[update] = candidate[update]
+        lengths[update] = distances[update]
+    return best
+
+
+def _pair_distances(positions: np.ndarray, cell: np.ndarray, pbc) -> np.ndarray:
+    """Distances for connectivity, without allocating all 27 pair-vector images."""
+    xyz = np.asarray(positions, dtype=np.float64)
+    n = len(xyz)
+    diagonal = np.diag(cell)
+    distances = np.zeros((n, n), dtype=np.float64)
+    if not any(pbc) or np.array_equal(cell, np.diag(diagonal)):
+        # For an axis-aligned cell the three nearest translations are independent.
+        for axis, width in enumerate(diagonal):
+            offset = np.subtract.outer(xyz[:, axis], xyz[:, axis])
+            if pbc[axis] and width != 0:
+                offset -= np.rint(offset / width) * width
+            np.square(offset, out=offset)
+            distances += offset
+        return np.sqrt(distances, out=distances)
+
+    # Keep ASE's general minimum-image implementation for oblique cells.
+    # Chunk the pairs to bound temporary image arrays. In a tilted,
+    # partially periodic cell ASE can wrap +d and -d differently when
+    # positions lie outside the cell. Preserve its directed distances
+    # for the two per-atom shell scans instead of assuming symmetry.
+    rows, cols = np.triu_indices(n, k=1)
+    block = 8192
+    for pos in range(0, len(rows), block):
+        i = rows[pos:pos + block]
+        j = cols[pos:pos + block]
+        vectors = xyz[j] - xyz[i]
+        _, lengths = find_mic(vectors, cell, pbc=pbc)
+        distances[i, j] = lengths
+        distances[j, i] = lengths if all(pbc) else find_mic(-vectors, cell, pbc=pbc)[1]
+    return distances
 
 
 #: Largest atom count for automatic bond detection (see find_bonds).
@@ -160,61 +200,38 @@ def find_bonds(
     Returns:
         List of :class:`Bond` (single order) in (i, j) pair order.
 
-    Structures larger than ``MAX_AUTO_BOND_ATOMS`` return an empty list:
-    the O(N²) minimum-image distance matrix and pair loop blow up first
-    (measured ~1.9 s at 1000 atoms, ~0.4 s at 500). Manual bonds still
-    work per pair.
+    Automatic detection retains the existing size limit. Manual bonds
+    remain available regardless of structure size.
     """
     n = len(positions)
-    if n == 0:
-        return []
-    if n > MAX_AUTO_BOND_ATOMS:
+    if n < 2 or n > MAX_AUTO_BOND_ATOMS:
         return []
 
-    radii = np.array([
-        min(max(covalent_radii[atomic_numbers[s]], MIN_BOND_RADIUS),
-            MAX_BOND_RADIUS)
-        for s in symbols
-    ])
-    nonmetals = [_is_nonmetal(s) for s in symbols]
+    radii = np.clip([covalent_radii[atomic_numbers[s]] for s in symbols],
+                    MIN_BOND_RADIUS, MAX_BOND_RADIUS)
+    nonmetals = np.asarray([_is_nonmetal(s) for s in symbols])
     periodic = any(pbc)
-
-    # Pairwise distances with minimum-image convention.
-    # NOTE: ASE ≥3.29 returns (vectors (N,M,3), distances (N,M)) — order
-    # swapped relative to older versions.
-    _vecs, dists = get_distances(positions, positions, cell=cell, pbc=pbc)
-
-    # Metal–metal pairs in PERIODIC structures bond only within the
-    # first coordination shell (see _metal_shell_cutoffs).
-    metal_cutoffs = _metal_shell_cutoffs(dists, nonmetals, periodic)
-
-    bonds: list[Bond] = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            d = dists[i, j]
-            if d <= 0.3 or d > BOND_MAX_LENGTH:
-                continue
-            metal_pair = (not nonmetals[i]) and (not nonmetals[j])
-            if metal_pair and periodic:
-                # Rule 3: metal–metal in a crystal → first shell only
-                # (the shell gap separates real bonds from the second
-                # coordination shell — a global tolerance cannot)
-                bonded = d < min(metal_cutoffs[i], metal_cutoffs[j])
-            else:
-                # Rule 1: covalent bond
-                covalent = d < (radii[i] + radii[j]) * BOND_TOLERANCE
-                # Rule 2: ionic contact between metal and non-metal
-                ionic = nonmetals[i] != nonmetals[j]
-                bonded = covalent or ionic
-            if bonded:
-                order = infer_bond_order(float(d), float(radii[i]), float(radii[j]))
-                bonds.append(Bond(i, j, order))
-    return bonds
+    dists = _pair_distances(positions, cell, pbc)
+    i, j = np.nonzero(np.triu((dists > 0.3) & (dists <= BOND_MAX_LENGTH), k=1))
+    d = dists[i, j]
+    total_radius = radii[i] + radii[j]
+    bonded = (d < total_radius * BOND_TOLERANCE) | (nonmetals[i] != nonmetals[j])
+    metallic = ~(nonmetals[i] | nonmetals[j])
+    if periodic and metallic.any():
+        cutoffs = _metal_shell_cutoffs(dists, nonmetals, periodic)
+        bonded[metallic] = d[metallic] < np.minimum(
+            cutoffs[i[metallic]], cutoffs[j[metallic]])
+    # Build Python objects only for actual bonds. Keep stable pair ordering.
+    return [
+        Bond(int(a), int(b), infer_bond_order(float(distance), float(radii[a]),
+                                              float(radii[b])))
+        for a, b, distance in zip(i[bonded], j[bonded], d[bonded])
+    ]
 
 
 def _metal_shell_cutoffs(
     dists: np.ndarray,
-    nonmetals: list[bool],
+    nonmetals: np.ndarray,
     periodic: bool,
 ) -> np.ndarray:
     """Per-atom first-shell cutoffs for metallic atoms (periodic only).
@@ -232,14 +249,11 @@ def _metal_shell_cutoffs(
     cutoffs = np.full(len(dists), BOND_MAX_LENGTH, dtype=float)
     if not periodic:
         return cutoffs
-    n = len(dists)
-    for i in range(n):
-        if nonmetals[i]:
-            continue
-        ds = sorted(float(dists[i, j]) for j in range(n)
-                    if j != i and 0.3 < dists[i, j] <= SHELL_SCAN_LENGTH)
-        for k in range(1, len(ds)):
-            if ds[k] >= ds[k - 1] * SHELL_GAP_RATIO:
-                cutoffs[i] = (ds[k - 1] + ds[k]) / 2.0
-                break
+    for i in np.flatnonzero(np.logical_not(nonmetals)):
+        row = dists[i]
+        ds = np.sort(row[(row > 0.3) & (row <= SHELL_SCAN_LENGTH)])
+        gaps = np.flatnonzero(ds[1:] >= ds[:-1] * SHELL_GAP_RATIO)
+        if gaps.size:
+            k = gaps[0]
+            cutoffs[i] = (ds[k] + ds[k + 1]) / 2.0
     return cutoffs

@@ -27,7 +27,7 @@ import numpy as np
 from ase import Atoms
 from ase.data import atomic_numbers, covalent_radii
 
-from vaspen.core.bonds import find_bonds, mic_vector
+from vaspen.core.bonds import find_bonds, mic_vectors
 from vaspen.core.transform import rotation_matrix
 from vaspen.core.render_settings import (
     FILL_DIR,
@@ -333,8 +333,8 @@ def _cylinder_verts(
     radius: float,
     segments: int = 12,
     lateral_offset: float = 0.0,
-    color_i: tuple[float, float, float] | None = None,
-    color_j: tuple[float, float, float] | None = None,
+    color_i: tuple[float, float, float] | np.ndarray | None = None,
+    color_j: tuple[float, float, float] | np.ndarray | None = None,
 ) -> np.ndarray:
     """Bake bond cylinders into world-space triangle vertices (M×9).
 
@@ -360,52 +360,50 @@ def _cylinder_verts(
         open (buried inside the atom spheres, so the joint is
         seamless).
     """
-    verts: list[np.ndarray] = []
-    for s, e in zip(starts, ends):
-        axis = e - s
-        length = float(np.linalg.norm(axis))
-        if length < 1e-9:
-            continue
-        axis = axis / length
-        # Orthonormal basis perpendicular to the axis
-        ref = np.array([0.0, 0.0, 1.0])
-        if abs(float(axis @ ref)) > 0.9:
-            ref = np.array([0.0, 1.0, 0.0])
-        u = np.cross(axis, ref)
-        u /= np.linalg.norm(u)
-        v = np.cross(axis, u)
-        if lateral_offset:
-            s = s + u * lateral_offset
-            e = e + u * lateral_offset
+    starts = np.asarray(starts, dtype=np.float64).reshape(-1, 3)
+    ends = np.asarray(ends, dtype=np.float64).reshape(-1, 3)
+    axis = ends - starts
+    lengths = np.linalg.norm(axis, axis=1)
+    keep = lengths >= 1e-9
+    if not keep.any():
+        return np.empty((0, 9), dtype=np.float32)
 
-        angles = np.linspace(0.0, 2.0 * np.pi, segments, endpoint=False)
-        cos_a = np.cos(angles)
-        sin_a = np.sin(angles)
-        ring_s = s + radius * (cos_a[:, None] * u + sin_a[:, None] * v)
-        ring_e = e + radius * (cos_a[:, None] * u + sin_a[:, None] * v)
-        # Radial normals (point from the cylinder axis to the ring vertex)
-        normals = cos_a[:, None] * u + sin_a[:, None] * v
-        ci = np.asarray(color_i, dtype=np.float32) if color_i is not None \
-            else np.zeros(3, dtype=np.float32)
-        cj = np.asarray(color_j, dtype=np.float32) if color_j is not None \
-            else np.zeros(3, dtype=np.float32)
-        for k in range(segments):
-            k2 = (k + 1) % segments
-            a0, a1 = ring_s[k], ring_s[k2]
-            b0, b1 = ring_e[k], ring_e[k2]
-            n0, n1 = normals[k], normals[k2]
-            # OUTWARD winding [a0, b1, b0, a0, a1, b1] — face normals
-            # point away from the axis, consistent with the sphere
-            # geometry (no reliance on the gl_FrontFacing flip).
-            verts.append(np.hstack([a0, n0, ci]))
-            verts.append(np.hstack([b1, n1, cj]))
-            verts.append(np.hstack([b0, n0, cj]))
-            verts.append(np.hstack([a0, n0, ci]))
-            verts.append(np.hstack([a1, n1, ci]))
-            verts.append(np.hstack([b1, n1, cj]))
-    if not verts:
-        return np.zeros((0, 9), dtype=np.float32)
-    return np.asarray(verts, dtype=np.float32)
+    axis = axis[keep] / lengths[keep, None]
+    ref = np.zeros_like(axis)
+    ref[:, 2] = 1.0
+    ref[np.abs(axis[:, 2]) > 0.9] = (0.0, 1.0, 0.0)
+    u = np.cross(axis, ref)
+    u /= np.linalg.norm(u, axis=1)[:, None]
+    v = np.cross(axis, u)
+    angles = np.linspace(0.0, 2.0 * np.pi, segments, endpoint=False)
+    normals = (np.cos(angles)[:, None] * u[:, None, :]
+               + np.sin(angles)[:, None] * v[:, None, :])
+    start = starts[keep] + u * lateral_offset
+    end = ends[keep] + u * lateral_offset
+    ring_start = start[:, None, :] + radius * normals
+    ring_end = end[:, None, :] + radius * normals
+
+    def colors(values):
+        if values is None:
+            return 0.0
+        # Either one RGB triple or a distinct endpoint color per cylinder.
+        array = np.asarray(values, dtype=np.float32)
+        return array if array.ndim == 1 else array[keep, None, :]
+
+    ci, cj = colors(color_i), colors(color_j)
+    verts = np.empty((len(axis), segments, 6, 9), dtype=np.float32)
+    # Fill every segment of every cylinder in six assignments per attribute.
+    # Keep the winding [a0, b1, b0, a0, a1, b1] and the original pick order.
+    next_normal = np.roll(normals, -1, axis=1)
+    for vertex, ring, color, advance in (
+        (0, ring_start, ci, False), (1, ring_end, cj, True),
+        (2, ring_end, cj, False), (3, ring_start, ci, False),
+        (4, ring_start, ci, True), (5, ring_end, cj, True),
+    ):
+        verts[:, :, vertex, :3] = np.roll(ring, -1, axis=1) if advance else ring
+        verts[:, :, vertex, 3:6] = next_normal if advance else normals
+        verts[:, :, vertex, 6:] = color
+    return verts.reshape(-1, 9)
 
 
 def _look_at(
@@ -540,6 +538,8 @@ _SPHERE_VERT = """
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
+layout(location = 3) in vec4 aSphere;  // one xyz + radius per instance
+uniform float uInstanced;
 uniform mat4 uMVP;
 uniform mat4 uModel;
 uniform mat4 uView;
@@ -554,10 +554,11 @@ void main() {
     // object-space aPos is on the UNIT sphere, and the depth error
     // (±atom radius, up to ~1 A) is the same order as the near-fade
     // thresholds — zooming close used to fade the wrong faces.
-    vec4 viewPos = uView * uModel * vec4(aPos, 1.0);
+    vec3 position = uInstanced > 0.5 ? aSphere.xyz + aSphere.w * aPos : aPos;
+    vec4 viewPos = uView * uModel * vec4(position, 1.0);
     vViewPos = viewPos.xyz;
     vViewDepth = -viewPos.z;  // camera looks down -z in view space
-    gl_Position = uMVP * vec4(aPos, 1.0);
+    gl_Position = uMVP * vec4(position, 1.0);
 }
 """
 
@@ -724,6 +725,7 @@ class Viewport3D(QOpenGLWidget):
         self._fixed_mask = np.zeros(0, dtype=bool)  # any direction fixed
         self._bonds: list = []          # Bond objects, same order as render
         self._bond_ranges: list[tuple[int, int]] = []  # (first, count) vertex slices
+        self._bond_centers = np.empty((0, 3), dtype=np.float64)
         self._rubber_rect = None        # QRectF | None (box selection)
         self._ghost_pos = None          # np.ndarray | None (add-atom preview)
         self._ghost_bond_from = None    # world pos of the ghost bond's anchor
@@ -773,6 +775,7 @@ class Viewport3D(QOpenGLWidget):
         self._unit_vbo: QOpenGLBuffer | None = None
         self._unit_ibo: QOpenGLBuffer | None = None
         self._unit_n_indices = 0
+        self._instances = None
         self._bond_vao: QOpenGLVertexArrayObject | None = None
         self._bond_vbo: QOpenGLBuffer | None = None
         self._bond_n_verts = 0
@@ -845,6 +848,7 @@ class Viewport3D(QOpenGLWidget):
             self._bond_verts = np.zeros((0, 9), dtype=np.float32)
             self._bonds = []
             self._bond_ranges = []
+            self._bond_centers = np.empty((0, 3), dtype=np.float64)
             self._cell_verts = None
         else:
             positions = np.asarray(atoms.get_positions(), dtype=np.float32)
@@ -900,64 +904,71 @@ class Viewport3D(QOpenGLWidget):
         the preview updates atom positions, so the sticks follow the
         atoms instead of lagging behind at their baked locations.
 
-        Bake per bond so every bond keeps a vertex slice of its own
+        Preserve a vertex slice per bond when batching the geometry
         (needed by the ID-color pick pass to draw individual bonds).
         Ranges stay aligned with bond indices even for zero-length
         bonds (drawing 0 verts is a no-op).
         Bond orders: single = one cylinder; double/triple = parallel
         cylinders offset laterally; aromatic (4) = dashed segments.
         """
-        positions = self._atom_pos
-        cell = self._cell
-        pbc = self._pbc
-        # Vertex colors for bonds-by-element rendering (i-end takes the
-        # color of atom i, j-end of atom j) — baked per frame with the
-        # geometry; unused when the setting is off (uUseVtxColor = 0).
-        bake_colors = self._render_settings.bonds_by_element
+        count = len(self._bonds)
         self._bond_ranges = []
-        pieces = []
-        offset = 0
-        for b in self._bonds:
-            s = np.asarray([positions[b.i]], dtype=np.float64)
-            e = np.asarray([positions[b.i] + mic_vector(
-                b.i, b.j, positions, cell, pbc)], dtype=np.float64)
-            ci = tuple(float(c) for c in self._atom_color[b.i][:3]) if bake_colors else None
-            cj = tuple(float(c) for c in self._atom_color[b.j][:3]) if bake_colors else None
-            bond_pieces: list[np.ndarray] = []
-            if b.order == 2:
-                # thinner components so the parallel sticks stay
-                # visually separate (they would merge at 0.12 Å)
-                bond_pieces.append(_cylinder_verts(s, e, 0.05, lateral_offset=-0.09,
-                                                   color_i=ci, color_j=cj))
-                bond_pieces.append(_cylinder_verts(s, e, 0.05, lateral_offset=+0.09,
-                                                   color_i=ci, color_j=cj))
-            elif b.order == 3:
-                bond_pieces.append(_cylinder_verts(s, e, 0.05,
-                                                   color_i=ci, color_j=cj))
-                bond_pieces.append(_cylinder_verts(s, e, 0.05, lateral_offset=-0.12,
-                                                   color_i=ci, color_j=cj))
-                bond_pieces.append(_cylinder_verts(s, e, 0.05, lateral_offset=+0.12,
-                                                   color_i=ci, color_j=cj))
-            elif b.order == 4:
-                axis = e[0] - s[0]
-                for d in range(6):
-                    t0 = d / 6.0 + 0.015
-                    t1 = min((d + 0.8) / 6.0, 1.0)
-                    if t1 <= t0:
-                        continue
-                    bond_pieces.append(_cylinder_verts(
-                        s + axis * t0, s + axis * t1, self._render_settings.bond_radius,
-                        color_i=ci, color_j=cj))
+        self._bond_verts = np.empty((0, 9), dtype=np.float32)
+        self._bond_centers = np.full((count, 3), np.nan)
+        if not count:
+            return
+
+        i, j, orders = np.asarray(
+            [(b.i, b.j, b.order) for b in self._bonds], dtype=np.intp).T
+        positions = self._atom_pos
+        vectors = mic_vectors(positions[i], positions[j], self._cell, self._pbc)
+        starts = positions[i].astype(np.float64)
+        radius = self._render_settings.bond_radius
+        colored = self._render_settings.bonds_by_element
+        chunks = []
+        owners = []
+
+        # Group by component, even if the input contains a mix of orders.
+        # This keeps CPU work proportional to the number of different styles.
+        for order in np.unique(orders):
+            indices = np.flatnonzero(orders == order)
+            if order == 4:
+                # Six short dashes along the axis of each aromatic bond.
+                strokes = [(d / 6 + 0.015, (d + 0.8) / 6, 0.0) for d in range(6)]
             else:
-                bond_pieces.append(_cylinder_verts(
-                    s, e, self._render_settings.bond_radius,
-                    color_i=ci, color_j=cj))
-            count = sum(len(p) for p in bond_pieces)
-            self._bond_ranges.append((offset, count))
-            offset += count
-            pieces.extend(p for p in bond_pieces if len(p))
-        self._bond_verts = (np.concatenate(pieces) if pieces
-                            else np.zeros((0, 9), dtype=np.float32))
+                offsets = {2: (-0.09, 0.09), 3: (0.0, -0.12, 0.12)}.get(order, (0.0,))
+                strokes = [(0.0, 1.0, offset) for offset in offsets]
+            thickness = 0.05 if order in (2, 3) else radius
+            start, delta = starts[indices], vectors[indices]
+            ci = self._atom_color[i[indices], :3] if colored else None
+            cj = self._atom_color[j[indices], :3] if colored else None
+            for t0, t1, offset in strokes:
+                a = start if t0 == 0 else start + t0 * delta
+                b = start + t1 * delta
+                verts = _cylinder_verts(a, b, thickness, lateral_offset=offset,
+                                        color_i=ci, color_j=cj)
+                if len(verts):
+                    valid = np.linalg.norm(b - a, axis=1) >= 1e-9
+                    owners.append(indices[valid])
+                    chunks.append(verts.reshape(len(owners[-1]), -1, 9))
+
+        if not chunks:
+            self._bond_ranges = [(0, 0)] * count
+            return
+        owner = np.concatenate(owners)
+        cylinders = chunks[0] if len(chunks) == 1 else np.concatenate(chunks)
+        if len(chunks) > 1:
+            cylinders = cylinders[np.argsort(owner, kind="stable")]
+        sizes = np.bincount(owner, minlength=count) * cylinders.shape[1]
+        first = sizes.cumsum() - sizes
+        self._bond_ranges = list(zip(first.tolist(), sizes.tolist()))
+        self._bond_verts = cylinders.reshape(-1, 9)
+        # Centers change with the geometry, never with the camera. Reuse
+        # them for opacity sorting instead of averaging triangles per frame.
+        valid = sizes > 0
+        sums = np.add.reduceat(self._bond_verts[:, :3], first[valid], axis=0,
+                               dtype=np.float64)
+        self._bond_centers[valid] = sums / sizes[valid, None]
 
     def highlight_atom(self, index: int | None) -> None:
         """Highlight the atom at index (None clears) — legacy single API."""
@@ -1284,7 +1295,7 @@ class Viewport3D(QOpenGLWidget):
             for name in (
                 "uHeadlight", "uAmbient", "uDiffuse", "uSpecular",
                 "uSpecPerAtom", "uShininess", "uFillIntensity", "uGamma",
-                "uUseVtxColor", "uOpacity", "uFadeStart", "uFadeEnd",
+                "uUseVtxColor", "uOpacity", "uFadeStart", "uFadeEnd", "uInstanced",
             ):
                 self._u_loc[name] = self._sphere_prog.uniformLocation(name)
 
@@ -1306,6 +1317,11 @@ class Viewport3D(QOpenGLWidget):
             # disabled array reads as (0,0,0) and uUseVtxColor = 0 makes
             # the shader ignore it.
             self._unit_vao.release()
+            self._instances = None
+            try:
+                self._instances = self._make_instances()
+            except (AttributeError, RuntimeError, TypeError):
+                logger.warning("Instancing unavailable, using individual draws", exc_info=True)
 
             # Bond buffer (content uploaded on demand). Vertices are
             # pos(3) + normal(3) + color(3), stride 36. The VAO carries
@@ -1367,6 +1383,68 @@ class Viewport3D(QOpenGLWidget):
         except Exception:
             self._gl_failed = True
             logger.exception("OpenGL initialization failed — 3D view degraded")
+
+    def _make_instances(self):
+        """Share the unit sphere mesh. Keep separate attributes for ID picking."""
+        extra = self.context().extraFunctions()
+        vao = QOpenGLVertexArrayObject(self)
+        vbo = QOpenGLBuffer(QOpenGLBuffer.VertexBuffer)
+        if not vao.create() or not vbo.create():
+            return None
+        vao.bind()
+        try:
+            program = self._sphere_prog
+            self._unit_vbo.bind()
+            self._unit_ibo.bind()
+            for attr in (0, 1):
+                program.enableAttributeArray(attr)
+                program.setAttributeBuffer(attr, GL_FLOAT, 12 * attr, 3, 24)
+            vbo.setUsagePattern(QOpenGLBuffer.StreamDraw)
+            vbo.bind()
+            # The array stores xyz, radius and the three display color channels.
+            for attr, offset, size in ((3, 0, 4), (2, 16, 3)):
+                program.enableAttributeArray(attr)
+                program.setAttributeBuffer(attr, GL_FLOAT, offset, size, 28)
+                extra.glVertexAttribDivisor(attr, 1)
+        finally:
+            vao.release()
+        return extra, vao, vbo
+
+    def _draw_instances(self, indices: np.ndarray, mvp, specular: float) -> bool:
+        """Fast path for opaque spheres. Keep frozen outlines and blending separate."""
+        if (self._instances is None or len(indices) < 32
+                or self._fixed_mask[indices].any()
+                or not np.all(self._atom_color[indices, 3] == 1.0)):
+            return False
+        extra, vao, vbo = self._instances
+        data = np.empty((len(indices), 7), dtype=np.float32)
+        data[:, :3] = self._atom_pos[indices]
+        data[:, 3] = self._atom_radius[indices]
+        data[:, 4:] = self._atom_color[indices, :3]
+        selected = self._selected_indices | self._preview_indices
+        if selected:
+            data[np.isin(indices, list(selected)), 4:] = HIGHLIGHT_COLOR
+
+        vao.bind()
+        try:
+            vbo.bind()
+            vbo.allocate(data.tobytes(), data.nbytes)
+            self._sphere_prog.setUniformValue("uMVP", _to_qmatrix(mvp))
+            self._sphere_prog.setUniformValue("uModel", _IDENTITY)
+            self._sphere_prog.setUniformValue("uColor", 1.0, 1.0, 1.0, 1.0)
+            self._gl.glUniform1f(self._u_loc["uSpecPerAtom"], specular)
+            self._gl.glUniform1f(self._u_loc["uUseVtxColor"], 1.0)
+            self._gl.glUniform1f(self._u_loc["uInstanced"], 1.0)
+            extra.glDrawElementsInstanced(
+                GL_TRIANGLES, self._unit_n_indices, GL_UNSIGNED_INT, VoidPtr(0), len(data))
+            return True
+        except (AttributeError, RuntimeError, TypeError, ValueError):
+            self._instances = None
+            logger.warning("Falling back to individual sphere draws", exc_info=True)
+            return False
+        finally:
+            self._gl.glUniform1f(self._u_loc["uInstanced"], 0.0)
+            vao.release()
 
     def _build_program(self, vert_src: str, frag_src: str) -> QOpenGLShaderProgram:
         """Compile and link a shader program; raise on failure."""
@@ -1577,11 +1655,12 @@ class Viewport3D(QOpenGLWidget):
             gl.glDrawElements(GL_TRIANGLES, self._unit_n_indices,
                               GL_UNSIGNED_INT, VoidPtr(0))
 
-        self._unit_vao.bind()
         gl.glEnable(GL_BLEND)
         gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-        for i in opaque_atoms:
-            _draw_atom(int(i))
+        if not self._draw_instances(opaque_atoms, proj @ view, spec_on):
+            self._unit_vao.bind()
+            for i in opaque_atoms:
+                _draw_atom(int(i))
 
         # --- Bonds (lit cylinders; selected bonds highlighted) ---
         # Opaque bonds first; transparent bonds join the transparent
@@ -1598,16 +1677,7 @@ class Viewport3D(QOpenGLWidget):
             bond_alphas = self._bond_alphas()
             base = (np.ones(len(self._bond_ranges), dtype=np.float64)
                     if bond_alphas is None else bond_alphas)
-            mids = np.empty((len(self._bond_ranges), 3), dtype=np.float64)
-            for k, (first, count) in enumerate(self._bond_ranges):
-                if count == 0:
-                    mids[k] = np.nan  # never drawn → classified opaque
-                else:
-                    # world-space midpoint (the lateral offsets of the
-                    # cylinder rings cancel; minimum-image vectors are
-                    # already baked into the vertices)
-                    mids[k] = self._bond_verts[first:first + count, :3].mean(axis=0)
-            bond_depths = _view_depths(view, mids)
+            bond_depths = _view_depths(view, self._bond_centers)
             bond_depths[np.isnan(bond_depths)] = 1e9
             bond_eff = _effective_alphas(base, rs.atom_opacity, bond_depths)
             opaque_bonds, trans_bonds = _split_opaque_transparent(

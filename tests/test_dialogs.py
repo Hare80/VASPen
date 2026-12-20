@@ -1194,8 +1194,9 @@ def test_structure_tree_rejects_nan_position(qtbot, periodic_model, monkeypatch)
     panel = StructureTreePanel(periodic_model)
     qtbot.addWidget(panel)
     before = periodic_model.positions.copy()
-    panel._table.item(0, 2).setText("nan")
-    panel._on_cell_changed(0, 2)
+    table = panel._table.model()
+    assert not table.setData(table.index(0, 2), "nan")
+    assert table.index(0, 2).data() != "nan"
     assert warnings
     assert np.allclose(periodic_model.positions, before)
 

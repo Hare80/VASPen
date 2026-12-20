@@ -307,9 +307,14 @@ class BridgeServer(QObject):
                 payload["response"] = {"ok": True, "result": result}
             self._window._set_status(QCoreApplication.translate(
                 "MainWindow", "MCP: {} (done)").format(name))
-            # Project tools may have added runs / changed statuses —
-            # keep the window's project panel in sync (cheap rebuild).
-            self._window._project_panel.refresh()
+            # Queries and viewport edits do not invalidate the run tree.
+            # open_project and job start/finish already refresh it directly.
+            if name in {"create_run", "update_run", "delete_run", "set_run_status",
+                        "add_structure_to_project", "neb_setup", "generate_inputs",
+                        "save_structure", "run_python"}:
+                self._window._project_panel.refresh()
+                if self._window._generate_dialog is not None:
+                    self._window._generate_dialog.refresh_destination()
             # Tools that wrote the file (save_structure) must refresh the
             # watcher baseline — StructureModel.save emits no signal, so
             # without this the GUI would treat its own bridge save as an

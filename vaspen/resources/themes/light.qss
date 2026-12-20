@@ -136,7 +136,7 @@ QLineEdit:disabled {
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
     border: 1px solid #155dbb;
 }
-QTableWidget, QTreeWidget, QListWidget {
+QTableView, QTreeWidget, QListWidget {
     background: #ffffff;
     color: #1e304b;
     gridline-color: #dee6f0;
@@ -146,11 +146,11 @@ QTableWidget, QTreeWidget, QListWidget {
     selection-color: #1e304b;
 }
 QTreeWidget::item { padding: 3px 2px; }
-QTableWidget#atomTable QHeaderView::section { padding: 5px 3px; }
+QTableView#atomTable QHeaderView::section { padding: 5px 3px; }
 QTreeWidget#localJobs::item { padding: 6px 5px; }
 QListWidget::item { padding: 3px 5px; }
 QTreeWidget::item:hover, QListWidget::item:hover { background: #e9f1fb; }
-QTableWidget::item:selected, QTreeWidget::item:selected, QListWidget::item:selected {
+QTableView::item:selected, QTreeWidget::item:selected, QListWidget::item:selected {
     background: #d9ebff;
     color: #1e304b;
 }
