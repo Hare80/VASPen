@@ -4,7 +4,7 @@
 
 VASPen is a Python and Qt desktop application for atomic structures, VASP input preparation, calculation projects and local execution. Hare80 maintains the project. The source is distributed under the MIT License.
 
-### 0.5.1 release map
+### 0.5.2 release map
 
 | Area | Entry point | Regression tests |
 | --- | --- | --- |
@@ -707,12 +707,22 @@ Follow-up review of the 9 commits after the 2026-08-14 review (report:
 
 ## 7.8.2 Icons, startup and high DPI
 
-The source image `vaspen/resources/icons/vaspen_icon.png` is the full
-1536 × 1024 canvas. Preserve its transparent margins. `scripts/make_icon.py`
-normalizes the alpha and letterboxes the complete image into a square.
-The ICO contains 16, 24, 32, 48, 64, 128 and 256 px versions. The
-application verifies the decoded PNG sizes and falls back to `app.png`
-or `app.ico`. The original artwork stays in the source checkout.
+Keep the 1536 × 1024 source canvas `vaspen/resources/icons/vaspen_icon.png`
+intact. Run `python scripts/make_icon.py` to regenerate the application
+icons. Use `vaspen_icon_small.svg` for 16–40 px to keep the pen nib and
+atom legible. At larger sizes, fit the visible mark to the square while
+preserving its aspect ratio. Alpha levels below 8 are ignored only when
+locating the bounds. Both source drawings stay out of the runtime bundle.
+
+`vaspen/icon_sizes.py` defines physical sizes shared by generation,
+packaging and Qt. Include exact frames for common title, taskbar and
+Explorer sizes, including 20, 30 and 40 px at 125% scaling. See
+[Microsoft's Windows icon size table](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-construction).
+Render every frame directly from its master. Supply those frames to the
+ICO writer to avoid a second resize. Qt loads the multi-size ICO first
+and can fall back to per-size PNGs or `app.png`. Run
+`python -m pytest tests/test_icon_assets.py` to check fill, visual landmarks,
+ICO payloads, native dimensions and Qt fallback behavior.
 
 Windows uses the stable AppUserModelID `VASPen`. Set it before creating
 Qt windows. Set the application icon before showing the startup screen

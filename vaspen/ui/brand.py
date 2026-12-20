@@ -47,7 +47,7 @@ def _lattice(p: QPainter, width: int, height: int) -> None:
 
 
 class BrandPanel(QLabel):
-    """Compact wordmark, using the original uncropped application icon."""
+    """Compact wordmark with a dedicated square for the application icon."""
 
     def __init__(self, parent=None, *, startup: bool = False):
         super().__init__("VASPen", parent)
@@ -99,7 +99,7 @@ class BrandPanel(QLabel):
         p.fillPath(panel, fade)
         x = 28
         top = (height - (118 if self._startup else 76)) // 2
-        self.windowIcon().paint(p, QRect(x - 12, top - 12, 78, 78))
+        self.windowIcon().paint(p, QRect(x, top - 2, 56, 56))
         wordmark = QFont(self.font())
         wordmark.setPixelSize(32)
         wordmark.setWeight(QFont.DemiBold)

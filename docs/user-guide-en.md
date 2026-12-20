@@ -1,6 +1,6 @@
 # VASPen User Guide
 
-**Version 0.5.1** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
+**Version 0.5.2** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
 
 ## 1. Introduction
 
@@ -327,7 +327,7 @@ Check constraints, the active tool and any open surface or NEB preview. Close th
 
 **Startup is slow, an old icon appears or the 3D view is blank.**
 
-Wait for the startup window to close. If you see an older version, close it and check the shortcut target. Start the executable from the complete new folder. For persistent display problems, check driver support for OpenGL 3.3.
+The splash screen closes when the main window is ready. If a shortcut still shows an old icon, check **Help → About VASPen**. Let any calculations finish, save your work and close the old version before launching `VASPen.exe` from the newly extracted folder. Check that any pinned shortcut points to the new executable. For a persistently blank 3D view, check driver support for OpenGL 3.3.
 
 **What should I include in a bug report?**
 

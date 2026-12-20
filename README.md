@@ -4,7 +4,7 @@ A desktop application for crystal structure editing, VASP input preparation and 
 
 [中文用户手册](docs/user-guide-zh.md) · [English user guide](docs/user-guide-en.md) · [Release notes](CHANGELOG.md) · [Windows releases](https://github.com/Hare80/VASPen/releases)
 
-![VASPen 0.5.1 with the bundled diamond structure in the dark theme](docs/media/workspace-en.png)
+![VASPen 0.5.2 with the bundled diamond structure in the dark theme](docs/media/workspace-en.png)
 
 ## Get started
 

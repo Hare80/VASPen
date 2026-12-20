@@ -1,111 +1,103 @@
-"""Regenerate the VASPen icon set from the committed source artwork.
+"""Build the application icons from the unmodified VASPen source artwork.
 
-Usage:
-    python scripts/make_icon.py [source.png]
-
-Default source: vaspen/resources/icons/vaspen_icon.png (committed —
-never depend on a file outside the repo).
-
-SETTLED POLICY — do not re-litigate: the artwork is NEVER cropped and
-NEVER zoomed. Square icons are produced by letterboxing the ENTIRE
-source canvas — including its semi-transparent corners — centered on a
-transparent square canvas. Content loss is a hard failure (pinned by
-tests/test_icon_assets.py).
+Run python scripts/make_icon.py [source.png] from a checkout. Each size is
+sampled from the high-resolution mark, including the images inside the ICO.
 """
 
-import sys
 from pathlib import Path
+import sys
 
 from PIL import Image
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).resolve().parents[1]
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from vaspen.icon_sizes import APP_ICON_SIZES
+
 ICON_DIR = ROOT / "vaspen" / "resources" / "icons"
 SOURCE_NAME = "vaspen_icon.png"
-#: 24 included for Windows small-icon contexts (e.g. taskbar, Alt-Tab)
-PNG_SIZES = (16, 24, 32, 48, 64, 128, 256)
-ICO_SIZES = PNG_SIZES
+PNG_SIZES = ICO_SIZES = APP_ICON_SIZES
+SMALL_MAX = 40
 
 
-def letterbox_square(img: Image.Image) -> Image.Image:
-    """Center the ENTIRE image on a transparent square canvas.
+def icon_canvas(image: Image.Image) -> Image.Image:
+    """Fit the visible mark into a square, keeping proportions and soft corners.
 
-    No crop, no zoom — every pixel of the source (including the
-    semi-transparent rounded corners) is preserved. A 3:2 source
-    lands on a square canvas with transparent bands top/bottom.
+    The master is landscape and has near-invisible alpha noise far beyond
+    the blue tile. A nonzero-alpha bounding box alone retains those margins.
+    A threshold determines the bounds only, never the alpha of the artwork.
     """
-    img = img.convert("RGBA")
-    w, h = img.size
-    side = max(w, h)
-    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-    canvas.paste(img, ((side - w) // 2, (side - h) // 2))
+    source = image.convert("RGBA")
+    alpha = source.getchannel("A")
+    maximum = alpha.getextrema()[1]
+    if not maximum:
+        raise ValueError("The icon source is entirely transparent.")
+    if maximum != 255:
+        alpha = alpha.point(lambda value: min(255, round(value * 255 / maximum)))
+        source.putalpha(alpha)
+    bounds = alpha.point(lambda value: 255 if value >= 8 else 0).getbbox()
+    tile = source.crop(bounds)
+    side = max(tile.size)
+    if tile.width == tile.height:
+        return tile
+    canvas = Image.new("RGBA", (side, side))
+    canvas.paste(tile, ((side - tile.width) // 2, (side - tile.height) // 2))
     return canvas
 
 
-def _normalize_alpha(img: Image.Image) -> Image.Image:
-    """Stretch the alpha channel so the art tops out at 255.
+def _small_master(source: Path, default: Image.Image) -> Image.Image:
+    """Render the optional small-size artwork offline, without a GUI."""
+    path = source.with_name(source.stem + "_small.svg")
+    if not path.exists():
+        return default
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
 
-    The source PNG has a slight global transparency (alpha max 254) —
-    without this the icon never renders fully opaque. Only the alpha
-    channel is scaled; spatial pixels and colors are untouched (this
-    is NOT a crop). Returns the image unchanged if already normalized.
-    """
-    max_alpha = img.getchannel("A").getextrema()[1]
-    if max_alpha <= 0 or max_alpha == 255:
-        return img
-    img = img.copy()
-    alpha = img.getchannel("A").point(lambda p: p * 255 // max_alpha)
-    img.putalpha(alpha)
-    return img
+    renderer = QSvgRenderer(str(path))
+    if not renderer.isValid():
+        raise ValueError("Invalid small application icon SVG.")
+    side = 512
+    image = QImage(side, side, QImage.Format_RGBA8888)
+    image.fill(0)
+    with QPainter(image) as painter:
+        painter.setRenderHint(QPainter.Antialiasing)
+        renderer.render(painter)
+    return Image.frombytes("RGBA", (side, side), bytes(image.constBits()))
 
 
 def render_icon_set(source: Path, out_dir: Path) -> dict[int, Path]:
-    """Write the multi-size PNG set + multi-size ICO from ``source``.
-
-    Args:
-        source: Path to the source artwork PNG.
-        out_dir: Directory receiving app_{size}.png, app.png, app.ico.
-
-    Returns:
-        {size: written app_{size}.png path} — the sizes written.
-    """
-    img = _normalize_alpha(letterbox_square(Image.open(source)))
+    """Produce identical artwork for the window icon and every EXE size."""
+    with Image.open(source) as artwork:
+        master = icon_canvas(artwork)
+    small = _small_master(source, master)
     out_dir.mkdir(parents=True, exist_ok=True)
-    written: dict[int, Path] = {}
-    for size in PNG_SIZES:
+    frames = {}
+    written = {}
+    for size in APP_ICON_SIZES:
+        source_frame = small if size <= SMALL_MAX else master
+        frame = source_frame.resize((size, size), Image.Resampling.LANCZOS)
+        frames[size] = frame
         path = out_dir / f"app_{size}.png"
-        img.resize((size, size), Image.LANCZOS).save(path)
+        frame.save(path)
         written[size] = path
-    # Square fallback for the window icon — NEVER the raw 3:2 art
-    # (Qt would stretch it into the square icon slot).
-    img.resize((256, 256), Image.LANCZOS).save(out_dir / "app.png")
-    # PNG-compressed ICO entries (Pillow default). PyInstaller
-    # re-encodes whatever it is given into PNG entries for the exe
-    # anyway (verified: BMP input produced a byte-identical exe icon),
-    # so this is purely the size-optimal choice for the bundled file.
-    img.resize((256, 256), Image.LANCZOS).save(
-        out_dir / "app.ico",
-        format="ICO",
-        sizes=[(s, s) for s in ICO_SIZES],
-    )
+    (out_dir / "app.png").write_bytes(written[256].read_bytes())
+    # Supplying all exact frames prevents Pillow resampling the 256 px
+    # thumbnail a second time for the title bar and taskbar.
+    frames[256].save(out_dir / "app.ico", format="ICO",
+                     sizes=[frame.size for frame in frames.values()],
+                     append_images=[im for size, im in frames.items() if size != 256])
     return written
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point.
-
-    Returns:
-        0 on success, 1 if the source image is missing.
-    """
     args = sys.argv if argv is None else argv
     source = Path(args[1]) if len(args) > 1 else ICON_DIR / SOURCE_NAME
-    if not source.exists():
-        print(f"source image not found: {source}", file=sys.stderr)
+    if not source.is_file():
+        print("Icon source not found.", file=sys.stderr)
         return 1
     written = render_icon_set(source, ICON_DIR)
-    print(
-        f"icons written to {ICON_DIR}: "
-        + ", ".join(f"{size}px" for size in written)
-    )
+    print("Generated application icon sizes (px):", ", ".join(map(str, written)))
     return 0
 
 

@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(ROOT))  # use this checkout's catalog parser
+from vaspen.icon_sizes import APP_ICON_SIZES
+
 RESOURCES = ROOT / "vaspen" / "resources"
 BUILD_DIR = ROOT / "build"
 DIST_APP = ROOT / "dist" / "VASPen"
@@ -47,7 +49,7 @@ SMOKE_TIMEOUT_S = 90
 PUBLIC_RESOURCES = (
     "icons/app.ico",
     "icons/app.png",
-    *(f"icons/app_{size}.png" for size in (16, 24, 32, 48, 64, 128, 256)),
+    *(f"icons/app_{size}.png" for size in APP_ICON_SIZES),
     "i18n/vaspen_en.qm", "i18n/vaspen_zh.qm",
     "themes/light.qss", "themes/dark.qss",
 )
@@ -422,11 +424,7 @@ def _verify_dist(zip_path: Path, with_mcp: bool = False) -> None:
     internal = DIST_APP / "_internal"
     expected = [
         DIST_APP / "VASPen.exe",
-        internal / "vaspen" / "resources" / "i18n" / "vaspen_en.qm",
-        internal / "vaspen" / "resources" / "i18n" / "vaspen_zh.qm",
-        internal / "vaspen" / "resources" / "themes" / "light.qss",
-        internal / "vaspen" / "resources" / "themes" / "dark.qss",
-        internal / "vaspen" / "resources" / "icons" / "app.ico",
+        *(internal / "vaspen" / "resources" / name for name in PUBLIC_RESOURCES),
         DIST_APP / "docs" / "user-guide-en.html",
         DIST_APP / "docs" / "user-guide-zh.html",
         DIST_APP / "examples" / "catalog.json",

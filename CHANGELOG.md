@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.5.2
+
+### 中文
+
+- 放大了 Windows 文件列表、桌面、任务栏和标题栏里的 VASPen 图案。16–40 像素使用简化矢量画稿，突出钢笔笔尖和金色原子。大图保留原画的晶格细节。
+- 主程序和 MCP 可执行文件都包含 24 档图标，覆盖常用显示缩放比例。同步调整了启动页和首页的图标间距。
+
+### English
+
+- The VASPen mark now fills more of the available space in Explorer, desktop shortcuts, the taskbar and window titles. A compact vector design keeps the nib and gold atom visible at 16–40 px. Larger sizes retain the original lattice detail.
+- Both Windows executables carry 24 icon sizes. The splash screen and welcome page have updated logo spacing.
+
 ## 0.5.1
 
 ### 中文

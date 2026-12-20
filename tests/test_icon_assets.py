@@ -1,19 +1,4 @@
-"""App icon asset guards (v0.2, 2026-08-15).
-
-SETTLED POLICY — the icon artwork is NEVER cropped and NEVER zoomed:
-square sizes are produced only by letterboxing the ENTIRE source
-canvas (including its semi-transparent rounded corners) onto a
-transparent square canvas. Content loss is a hard failure here.
-
-These tests pin:
-- the committed source art (structure, not hash — the art may be
-  legitimately replaced),
-- the letterbox = zero-crop property (pixel-exact),
-- the generated PNG/ICO set (sizes, squareness, fully-opaque alpha,
-  ICO entries) — by pixel-comparing the committed assets against a
-  fresh render, not by re-deriving expected values,
-- the runtime icon loader + AUMID ordering contract in main.py.
-"""
+"""Regression tests for icon occupancy, scaling, native frames and fallbacks."""
 
 from __future__ import annotations
 
@@ -22,8 +7,13 @@ import struct
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
-from PIL import Image, ImageChops
+from PIL import Image
+from PySide6.QtCore import QSize
+
+from scripts import build
+from vaspen.icon_sizes import APP_ICON_SIZES
 
 REPO = Path(__file__).parent.parent
 ICON_DIR = REPO / "vaspen" / "resources" / "icons"
@@ -82,36 +72,70 @@ def test_source_art_committed():
         assert bbox[2] < 1536 and bbox[3] < 1024
 
 
-def test_letterbox_no_crop():
-    """Letterboxing is a zero-crop operation: pixel-exact."""
+def test_fit_preserves_every_visible_source_pixel():
     with Image.open(SOURCE) as src:
-        src = src.convert("RGBA")
-        canvas = make_icon.letterbox_square(src)
-        assert canvas.size == (1536, 1536)
-        dx, dy = (1536 - 1536) // 2, (1536 - 1024) // 2
-        # The region the source was pasted into differs from the
-        # source in NO pixel.
-        assert ImageChops.difference(
-            canvas.crop((dx, dy, dx + 1536, dy + 1024)), src
-        ).getbbox() is None
-        # The alpha bounding box shifts by exactly the paste offset.
-        assert canvas.getchannel("A").getbbox() == tuple(
-            b + d for b, d in zip(src.getchannel("A").getbbox(),
-                                  (dx, dy, dx, dy)))
+        alpha = src.getchannel("A")
+        visible = alpha.point(lambda a: 255 if a >= 8 else 0).getbbox()
+        tile = src.crop(visible)
+        square = make_icon.icon_canvas(src)
+        assert square.width == square.height == max(tile.size)
+        x = (square.width - tile.width) // 2
+        y = (square.height - tile.height) // 2
+        restored = square.crop((x, y, x + tile.width, y + tile.height))
+        assert restored.convert("RGB").tobytes() == tile.convert("RGB").tobytes()
+        assert restored.getchannel("A").getextrema() == (0, 255)
+
+
+def test_transparent_noise_does_not_shrink_or_stretch_a_mark():
+    image = Image.new("RGBA", (500, 250), (255, 255, 255, 1))
+    image.paste((50, 90, 170, 254), (170, 30, 270, 190))
+    square = make_icon.icon_canvas(image)
+    assert square.size == (160, 160)
+    assert square.getchannel("A").getbbox() == (30, 0, 130, 160)
+    assert square.getpixel((30, 0)) == (50, 90, 170, 255)
+    with pytest.raises(ValueError, match="transparent"):
+        make_icon.icon_canvas(Image.new("RGBA", (64, 64)))
+
+
+def test_native_sizes_cover_windows_scaling():
+    # File list / title bar, taskbar and large shell icons, respectively.
+    needed = {base * pct // 100 for base in (16, 24, 32)
+              for pct in (100, 125, 150, 175, 200, 225, 250, 275, 300, 350, 400)}
+    assert needed | {256} <= set(APP_ICON_SIZES)
+    assert tuple(sorted(set(APP_ICON_SIZES))) == APP_ICON_SIZES
+    assert all(f"icons/app_{size}.png" in build.PUBLIC_RESOURCES for size in APP_ICON_SIZES)
+    assert not any("vaspen_icon" in p for p in build.PUBLIC_RESOURCES)
+
+
+@pytest.mark.parametrize("size", APP_ICON_SIZES)
+def test_icon_fills_slot_and_remains_legible(size):
+    with Image.open(ICON_DIR / f"app_{size}.png") as frame:
+        alpha = frame.getchannel("A")
+        x0, y0, x1, y1 = alpha.point(lambda a: 255 if a >= 128 else 0).getbbox()
+        assert x1 - x0 >= size * .95
+        assert y1 - y0 >= size * .90
+        assert abs(x0 + x1 - size) <= 1 and abs(y0 + y1 - size) <= 1
+        assert 0.84 < sum(alpha.tobytes()) / (255 * size * size) < .97
+        assert frame.getpixel((0, 0))[3] < 32
+        # Keep the white pen nib and the gold tip visible even at 16 px.
+        nib = frame.crop((int(.39*size), int(.23*size), int(.8*size), int(.65*size)))
+        tip = frame.crop((int(.22*size), int(.56*size), int(.5*size), int(.86*size)))
+        assert np.any(np.asarray(nib).min(axis=2) > 190)
+        r, _, b, a = np.asarray(tip, dtype=int).T
+        assert np.any((r > 180) & (r - b > 55) & (a > 190))
 
 
 def test_render_icon_set_outputs(tmp_path):
     """The full set is written, all square, all exact sizes, with the
     alpha normalized to full opacity."""
     written = make_icon.render_icon_set(SOURCE, tmp_path)
-    assert set(written) == {16, 24, 32, 48, 64, 128, 256}
+    assert set(written) == set(APP_ICON_SIZES)
     for size, path in written.items():
         with Image.open(path) as im:
             assert im.size == (size, size)
             assert im.mode == "RGBA"
     with Image.open(tmp_path / "app.png") as im:
-        # Square letterboxed fallback — never the raw 3:2 art (Qt
-        # would stretch it into the square icon slot).
+        # Keep a square high-resolution fallback for reduced installations.
         assert im.size == (256, 256)
     with Image.open(tmp_path / "app_256.png") as im:
         # The source PNG tops out at alpha 254; the render must be
@@ -128,18 +152,80 @@ def test_committed_assets_match_fresh_render(tmp_path):
     for name in names:
         with Image.open(tmp_path / name) as fresh, \
                 Image.open(ICON_DIR / name) as committed:
-            diff = ImageChops.difference(
-                fresh.convert("RGBA"), committed.convert("RGBA"))
-            assert diff.getbbox() is None, name
+            assert fresh.tobytes() == committed.tobytes(), name
 
 
 def test_ico_entries():
-    """The committed app.ico carries all 7 sizes as PNG entries."""
-    assert set(_ico_entries(ICON_DIR / "app.ico")) == {
-        (16, 16), (24, 24), (32, 32), (48, 48),
-        (64, 64), (128, 128), (256, 256)}
-    for magic in _ico_payload_magics(ICON_DIR / "app.ico"):
-        assert magic == b"\x89PNG", magic
+    """The EXE input uses the exact PNGs the window can load separately."""
+    path = ICON_DIR / "app.ico"
+    assert _ico_entries(path) == [(s, s) for s in APP_ICON_SIZES]
+    assert all(magic == b"\x89PNG" for magic in _ico_payload_magics(path))
+    data = path.read_bytes()
+    for index, size in enumerate(APP_ICON_SIZES):
+        length, offset = struct.unpack_from("<II", data, 6 + 16 * index + 8)
+        assert data[offset:offset + length] == (ICON_DIR / f"app_{size}.png").read_bytes()
+
+
+def test_executable_and_window_sources_have_identical_frames(qapp):
+    from PySide6.QtGui import QImage
+    from vaspen.main import _load_app_icon
+
+    icon = _load_app_icon(ICON_DIR)
+    for size in APP_ICON_SIZES:
+        frame = icon.pixmap(QSize(size, size), 1.0).toImage()
+        source = QImage(str(ICON_DIR / f"app_{size}.png"))
+        assert frame.width() == frame.height() == size
+        # Qt's pixmap conversion stores premultiplied colors.
+        assert frame.convertToFormat(QImage.Format_ARGB32_Premultiplied) == (
+            source.convertToFormat(QImage.Format_ARGB32_Premultiplied))
+
+
+def test_invalid_ico_falls_back_to_size_specific_png(qapp, tmp_path):
+    from vaspen.main import _load_app_icon
+
+    (tmp_path / "app.ico").write_bytes(b"not a valid icon")
+    for size in (20, 30, 40):
+        name = f"app_{size}.png"
+        (tmp_path / name).write_bytes((ICON_DIR / name).read_bytes())
+    icon = _load_app_icon(tmp_path)
+    assert sorted(s.width() for s in icon.availableSizes()) == [20, 30, 40]
+
+
+@pytest.mark.parametrize("percent", [100, 125, 150, 175, 200, 250, 300, 400])
+def test_logical_sizes_resolve_at_display_scale(qapp, percent):
+    from vaspen.main import _load_app_icon
+
+    icon = _load_app_icon(ICON_DIR)
+    for base in (16, 24, 32):
+        pixels = base * percent // 100
+        frame = icon.pixmap(QSize(base, base), percent / 100)
+        assert frame.size() == QSize(pixels, pixels)
+        assert frame.deviceIndependentSize().width() == pytest.approx(base)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows native icon reader")
+def test_shell_decodes_title_taskbar_and_explorer_frames(qapp):
+    import ctypes
+    from ctypes import wintypes as wt
+    from PySide6.QtGui import QImage
+
+    user = ctypes.WinDLL("user32")
+    extract = user.PrivateExtractIconsW
+    extract.argtypes = [wt.LPCWSTR, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                        ctypes.POINTER(wt.HICON), ctypes.POINTER(wt.UINT), wt.UINT, wt.UINT]
+    extract.restype = wt.UINT
+    user.DestroyIcon.argtypes = [wt.HICON]
+    for size in APP_ICON_SIZES:
+        handle = wt.HICON()
+        assert extract(str(ICON_DIR / "app.ico"), 0, size, size,
+                       ctypes.byref(handle), None, 1, 0) == 1
+        try:
+            frame = QImage.fromHICON(handle.value).convertToFormat(QImage.Format_RGBA8888)
+            assert frame.size() == QSize(size, size)
+            alpha = np.frombuffer(frame.constBits(), dtype=np.uint8)[3::4]
+            assert alpha.mean() > 0.84 * 255
+        finally:
+            user.DestroyIcon(handle)
 
 
 def test_load_app_icon_not_null(qapp):
@@ -150,7 +236,7 @@ def test_load_app_icon_not_null(qapp):
     icon = _load_app_icon(ICON_DIR)
     assert not icon.isNull()
     sizes = {(s.width(), s.height()) for s in icon.availableSizes()}
-    for size in (16, 24, 32, 48, 64, 128, 256):
+    for size in APP_ICON_SIZES:
         assert (size, size) in sizes, sizes
 
 
