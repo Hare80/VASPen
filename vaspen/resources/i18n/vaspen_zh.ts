@@ -115,10 +115,6 @@
             <translation>生成 POTCAR(&amp;P)...</translation>
         </message>
         <message>
-            <source>&amp;Tools</source>
-            <translation>工具(&amp;T)</translation>
-        </message>
-        <message>
             <source>&amp;Cleave Surface...</source>
             <translation>解理表面(&amp;C)...</translation>
         </message>
@@ -226,10 +222,6 @@ has been modified on disk. Reload and discard your unsaved changes?</source>
             <translation>打开计算项目（project.json）</translation>
         </message>
         <message>
-            <source>Close Pro&amp;ject</source>
-            <translation>关闭项目(&amp;J)</translation>
-        </message>
-        <message>
             <source>Detach the open project (files stay on disk)</source>
             <translation>脱离当前项目（文件保留在磁盘上）</translation>
         </message>
@@ -276,10 +268,6 @@ Initialize a new project here?</source>
         <message>
             <source>Added to project: {}</source>
             <translation>已添加到项目：{}</translation>
-        </message>
-        <message>
-            <source>Recent &amp;Projects</source>
-            <translation>最近的项目(&amp;P)</translation>
         </message>
         <message>
             <source>(No recent projects)</source>
@@ -369,10 +357,6 @@ Initialize a new project here?</source>
         </message>
         
         
-        <message>
-            <source>Find &amp;Symmetry...</source>
-            <translation>查找对称性(&amp;S)...</translation>
-        </message>
         <message>
             <source>Analyze the space group and symmetrize the structure</source>
             <translation>分析空间群并对称化结构</translation>
@@ -693,16 +677,8 @@ Initialize a new project here?</source>
             <translation>解冻选中的原子（清除全部固定方向）</translation>
         </message>
         <message>
-            <source>Wrap in &amp;Periodic Cell...</source>
-            <translation>包裹为周期结构(&amp;P)...</translation>
-        </message>
-        <message>
             <source>Convert a molecule into a periodic structure (vacuum box)</source>
             <translation>将分子结构转换为带真空层的周期结构</translation>
-        </message>
-        <message>
-            <source>Wrapped in periodic cell ({} Å vacuum).</source>
-            <translation>已包裹为周期结构（真空层 {} Å）。</translation>
         </message>
         <message>
             <source>Load a structure first.</source>
@@ -783,8 +759,7 @@ Initialize a new project here?</source>
         <message>
             <source>Could not stop run {}: {}</source>
             <translation>无法停止计算 {}：{}</translation>
-        </message>
-    <message><source>&amp;Re-box Slab...</source><translation>重新装盒(&amp;R)...</translation></message><message><source>Re-apply the vacuum of a structure that already carries it (e.g. a cut surface)</source><translation>重新施加已有结构的真空层(例如切面)</translation></message><message><source>Re-box Slab</source><translation>重新装盒</translation></message><message><source>Re-boxing requires a periodic structure (a full-rank cell with periodic boundary conditions).</source><translation>重新装盒需要周期结构（满秩晶胞且具有周期性边界条件）。</translation></message><message><source>Slab re-boxed (vacuum along c).</source><translation>已重新装盒切面（真空沿 c 方向）。</translation></message><message><source>Creating a supercell</source><translation>创建超胞</translation></message><message><source>Load a bulk structure before cleaving a surface.</source><translation>解理表面前请先加载一个体相结构。</translation></message><message><source>No Structure</source><translation>没有结构</translation></message><message><source>Partial Occupancy</source><translation>部分占据</translation></message><message><source>Symmetry</source><translation>对称性</translation></message><message><source>This structure has partial occupancy (disorder).
+        </message><message><source>Re-box Slab</source><translation>调整薄膜真空</translation></message><message><source>Creating a supercell</source><translation>创建超胞</translation></message><message><source>Load a bulk structure before cleaving a surface.</source><translation>解理表面前请先加载一个体相结构。</translation></message><message><source>No Structure</source><translation>没有结构</translation></message><message><source>Partial Occupancy</source><translation>部分占据</translation></message><message><source>Symmetry</source><translation>对称性</translation></message><message><source>This structure has partial occupancy (disorder).
 The VASP POSCAR format does not support fractional occupancy — the saved file will contain only the dominant species per site and the composition information will be lost.
 
 Continue saving?</source><translation>此结构含有部分占据(无序)。
@@ -796,7 +771,7 @@ VASP POSCAR 格式不支持分数占据——保存的文件中每个位点仅�
 Continue?</source><translation>此结构含有部分占据(无序)。
 {}将丢弃分数占据信息。
 
-是否继续？</translation></message><message><source>Wrap in Periodic Cell</source><translation>包裹为周期性晶胞</translation></message>
+是否继续？</translation></message>
         <message>
             <source>A local job with this run ID is already running.</source>
             <translation>已有同名任务在本地运行，请在下方的本地计算面板中查看。</translation>
@@ -880,6 +855,78 @@ Continue?</source><translation>此结构含有部分占据(无序)。
         <message>
             <source>Example files</source>
             <translation>示例文件</translation>
+        </message>
+        <message>
+            <source>&amp;Re-box Slab…</source>
+            <translation>调整薄膜真空(&amp;R)…</translation>
+        </message>
+        <message>
+            <source>&amp;Structure</source>
+            <translation>结构(&amp;S)</translation>
+        </message>
+        <message>
+            <source>&amp;Wrap Atoms into Cell</source>
+            <translation>将原子移回晶胞(&amp;W)</translation>
+        </message>
+        <message>
+            <source>Adjust vacuum normal to a film and center it</source>
+            <translation>按薄膜法线调整真空层并居中</translation>
+        </message>
+        <message>
+            <source>All atoms are already inside the cell.</source>
+            <translation>所有原子都已在晶胞内。</translation>
+        </message>
+        <message>
+            <source>Atoms moved into the primary cell: {}</source>
+            <translation>已将 {} 个原子移回晶胞。</translation>
+        </message>
+        <message>
+            <source>For an isolated molecule choose Structure → Molecule in a Box.</source>
+            <translation>孤立分子请使用“结构 → 分子真空盒”。</translation>
+        </message>
+        <message>
+            <source>Map atoms to the primary image along periodic axes</source>
+            <translation>只沿周期方向平移原子，使其回到原晶胞内</translation>
+        </message>
+        <message>
+            <source>Molecule in a &amp;Box…</source>
+            <translation>分子真空盒(&amp;B)…</translation>
+        </message>
+        <message>
+            <source>Re-boxing requires two periodic in-plane lattice vectors.</source>
+            <translation>调整薄膜真空需要两个周期性面内晶格矢量。</translation>
+        </message>
+        <message>
+            <source>Slab centered with the requested normal vacuum.</source>
+            <translation>已沿法线调整真空并将薄膜居中。</translation>
+        </message>
+        <message>
+            <source>The periodic lattice vectors are invalid.</source>
+            <translation>周期晶格矢量无效，请检查晶胞。</translation>
+        </message>
+        <message>
+            <source>Unavailable or moved</source>
+            <translation>文件或项目已移动，或暂时无法访问</translation>
+        </message>
+        <message>
+            <source>Wrapped in periodic cell · {} Å</source>
+            <translation>已创建周期晶胞 · {} Å</translation>
+        </message>
+        <message>
+            <source>&amp;Close Project</source>
+            <translation>关闭项目(&amp;C)</translation>
+        </message>
+        <message>
+            <source>Find S&amp;ymmetry...</source>
+            <translation>查找对称性(&amp;Y)...</translation>
+        </message>
+        <message>
+            <source>Molecule in a Box</source>
+            <translation>分子真空盒</translation>
+        </message>
+        <message>
+            <source>Recent Proj&amp;ects</source>
+            <translation>最近项目(&amp;E)</translation>
         </message>
     </context>
     <context>
@@ -1883,20 +1930,60 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
     <context>
         <name>PeriodicWrapDialog</name>
         <message>
-            <source>Wrap in Periodic Cell</source>
-            <translation>包裹为周期性晶胞</translation>
-        </message>
-        <message>
-            <source>The structure is not periodic. VASPen will create a periodic cell around it with vacuum padding on each side.</source>
-            <translation>当前结构不是周期性的。VASPen 将在其周围创建一个带真空层的周期性晶胞。</translation>
-        </message>
-        <message>
-            <source>Vacuum padding:</source>
-            <translation>真空层厚度：</translation>
-        </message>
-        <message>
             <source>Remember this value</source>
             <translation>记住此值</translation>
+        </message>
+        <message>
+            <source>Box shape</source>
+            <translation>盒形</translation>
+        </message>
+        <message>
+            <source>Cell lengths
+{}
+
+Gap between copies (x, y, z)
+{}</source>
+            <translation>晶胞边长
+{}
+
+相邻分子间的空隙（x、y、z）
+{}</translation>
+        </message>
+        <message>
+            <source>Center the molecule in a periodic cell. Bond lengths and angles stay the same.</source>
+            <translation>将分子居中放入周期晶胞，保持原有键长和键角。</translation>
+        </message>
+        <message>
+            <source>Create Box</source>
+            <translation>创建晶胞</translation>
+        </message>
+        <message>
+            <source>Cubic</source>
+            <translation>立方盒</translation>
+        </message>
+        <message>
+            <source>Custom lengths</source>
+            <translation>自定边长</translation>
+        </message>
+        <message>
+            <source>Increase each length beyond the molecular span.</source>
+            <translation>每个方向的盒长都需要大于分子在该方向的跨度。</translation>
+        </message>
+        <message>
+            <source>Molecule in a Box</source>
+            <translation>分子真空盒</translation>
+        </message>
+        <message>
+            <source>Orthorhombic</source>
+            <translation>正交盒</translation>
+        </message>
+        <message>
+            <source>Vacuum per side</source>
+            <translation>每侧真空</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
         </message>
     </context>
     <context>
@@ -2378,29 +2465,15 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
         <name>SurfaceDialog</name>
         <message>
             <source>Cleave Surface / Slab</source>
-            <translation>解理表面 / 平板</translation>
+            <translation>解理表面</translation>
         </message>
         <message>
             <source>Miller Indices</source>
             <translation>米勒指数</translation>
         </message>
         <message>
-            <source>Layers:</source>
-            <translation>层数：</translation>
-        </message>
-        <message>
-            <source>Number of atomic layers in the slab.
-More layers = thicker slab, more computational cost.</source>
-            <translation>平板中的原子层数。层数越多，平板越厚，计算成本越高。</translation>
-        </message>
-        <message>
             <source>Vacuum:</source>
             <translation>真空层：</translation>
-        </message>
-        <message>
-            <source>Vacuum thickness added above the slab.
-Standard: 10–15 Å for surface calculations.</source>
-            <translation>平板上方添加的真空层厚度。表面计算通常使用 10–15 Å。</translation>
         </message>
         <message>
             <source>Termination</source>
@@ -2413,20 +2486,6 @@ Standard: 10–15 Å for surface calculations.</source>
         <message>
             <source>Top: {top}, bottom: {bottom}</source>
             <translation>顶面：{top}，底面：{bottom}</translation>
-        </message>
-        <message>
-            <source>{n} atoms · {v} Å vacuum</source>
-            <translation>{n} 个原子 · 真空 {v} Å</translation>
-        </message>
-        <message>
-            <source>For BULK structures (dense periodic crystals).
-Structures that already carry vacuum belong to Tools → Re-box Slab.
-
-Preview: the main view shows the cut slab; rotate/zoom to inspect it. Structure editing is paused until you close this dialog.</source>
-            <translation>适用于体相(致密周期结构)。
-已带真空的结构请用 工具 → 重新装盒。
-
-预览:主视图显示切面;可旋转/缩放检查。此对话框关闭前结构编辑保持暂停。</translation>
         </message>
         <message>
             <source>No Structure</source>
@@ -2463,7 +2522,72 @@ Preview: the main view shows the cut slab; rotate/zoom to inspect it. Structure 
             <source>In-plane supercell size (a × b). The vacuum direction (c) is never expanded.</source>
             <translation>面内超胞尺寸（a × b）。真空层方向（c）不扩展。</translation>
         </message>
-    <message><source>Computing slab…</source><translation>正在计算切面…</translation></message><message><source>{i}/{n} — computing…</source><translation>{i}/{n} — 计算中…</translation></message><message><source>Computing terminations {k}/{n}…</source><translation>正在计算终止面 {k}/{n}…</translation></message><message><source>Termination {k} computing…</source><translation>终止面 {k} 计算中…</translation></message><message><source>Cleaving</source><translation>切面</translation></message></context>
+    <message><source>Computing slab…</source><translation>正在计算切面…</translation></message><message><source>{i}/{n} — computing…</source><translation>{i}/{n} — 计算中…</translation></message><message><source>Computing terminations {k}/{n}…</source><translation>正在计算终止面 {k}/{n}…</translation></message><message><source>Termination {k} computing…</source><translation>终止面 {k} 计算中…</translation></message><message><source>Cleaving</source><translation>切面</translation></message>
+        <message>
+            <source>Adjust existing vacuum…</source>
+            <translation>调整当前薄膜真空…</translation>
+        </message>
+        <message>
+            <source>Choose a readable three-dimensional bulk crystal without a vacuum layer.</source>
+            <translation>请选择可读取且不含真空层的三维块体结构。</translation>
+        </message>
+        <message>
+            <source>Choose bulk crystal…</source>
+            <translation>选择块体结构…</translation>
+        </message>
+        <message>
+            <source>Choose the parent bulk crystal for a new face. A finite film does not determine the missing layers.</source>
+            <translation>切换晶面需要原始块体。仅凭薄膜无法确定缺失的晶层。</translation>
+        </message>
+        <message>
+            <source>Cut a new face from a bulk crystal. To keep the current film and change only the gap, choose Structure → Re-box Slab. Rotate the main preview to inspect the cut.</source>
+            <translation>从块体解理新晶面。只需改变现有薄膜的真空厚度时，选“结构 → 调整薄膜真空”。可旋转主视图检查预览。</translation>
+        </message>
+        <message>
+            <source>Empty interval normal to {} · {:.2f} Å. </source>
+            <translation>沿 {} 面法线存在 {:.2f} Å 的间隙。</translation>
+        </message>
+        <message>
+            <source>I confirm the current cell is a bulk crystal</source>
+            <translation>我确认当前晶胞是块体结构</translation>
+        </message>
+        <message>
+            <source>Minimum thickness in multiples of the interplanar spacing. A repeat may contain more than one atomic layer.</source>
+            <translation>最小厚度按晶面间距的倍数设置。一个间距内可能含有多层原子。</translation>
+        </message>
+        <message>
+            <source>Parent bulk · {} · {} atoms. Indices refer to this crystal. The current film and its surface edits will not be repeated.</source>
+            <translation>参考块体 · {} · {} 个原子。晶面指数以此晶胞为准。重切时不复制当前薄膜和表面修改。</translation>
+        </message>
+        <message>
+            <source>Plane spacings</source>
+            <translation>晶面间距倍数</translation>
+        </message>
+        <message>
+            <source>Source for Miller indices</source>
+            <translation>晶面指数的参考晶胞</translation>
+        </message>
+        <message>
+            <source>Total empty gap perpendicular to the surface, split equally on both sides.</source>
+            <translation>沿表面法线设置的真空总厚度，上下两侧各占一半。</translation>
+        </message>
+        <message>
+            <source>Using the current cell as bulk. Any vacuum will repeat.</source>
+            <translation>将按块体处理当前晶胞。已有的真空层也会重复。</translation>
+        </message>
+        <message>
+            <source>{n} atoms · {h} Å film · {v} Å vacuum</source>
+            <translation>{n} 个原子 · 膜厚 {h} Å · 真空 {v} Å</translation>
+        </message>
+        <message>
+            <source>Apply Surface</source>
+            <translation>应用表面</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+    </context>
     <context>
         <name>SettingsDialog</name>
         <message>
@@ -2630,11 +2754,74 @@ This is the standard VASP pseudopotential directory layout.</source>
             <translation>无法移动已冻结的原子：{}</translation>
         </message>
     </context>
-<context><name>ReBoxDialog</name><message><source>Re-box Slab</source><translation>重新装盒</translation></message><message><source>For periodic structures that already carry vacuum (e.g. cut surfaces): layers split across the periodic boundary are unwrapped, the vacuum along c is re-applied and the slab is centered. The in-plane cell stays unchanged.
-
-For BULK structures, use Calculate → Cleave Surface.</source><translation>适用于已带真空的周期结构(例如切面):跨周期边界拆散的层将被展开,沿 c 重新施加真空并居中,面内格子不变。
-
-体相结构请使用 计算 → 切面。</translation></message><message><source>Vacuum:</source><translation>真空:</translation></message><message><source>Remember this value</source><translation>记住此数值</translation></message><message><source>Re-boxing</source><translation>重新装盒</translation></message></context>
+<context><name>ReBoxDialog</name><message><source>Re-box Slab</source><translation>调整薄膜真空</translation></message><message><source>Remember this value</source><translation>记住此数值</translation></message>
+        <message>
+            <source>Adjust slab vacuum</source>
+            <translation>调整薄膜真空</translation>
+        </message>
+        <message>
+            <source>Apply Vacuum</source>
+            <translation>应用真空设置</translation>
+        </message>
+        <message>
+            <source>Choose a cell with two independent in-plane vectors.</source>
+            <translation>请选择具有两个线性无关面内矢量的晶胞。</translation>
+        </message>
+        <message>
+            <source>Current gap    {}
+Film thickness    {:.2f} Å
+New normal height    {:.2f} Å
+Vacuum per side    {:.2f} Å</source>
+            <translation>当前间隙    {}
+薄膜厚度    {:.2f} Å
+调整后法向高度    {:.2f} Å
+每侧真空    {:.2f} Å</translation>
+        </message>
+        <message>
+            <source>Join layers split at the cell boundary</source>
+            <translation>接回跨晶胞边界的原子层</translation>
+        </message>
+        <message>
+            <source>Make the adjusted vector perpendicular</source>
+            <translation>将调整的晶格矢量设为垂直于薄膜</translation>
+        </message>
+        <message>
+            <source>Mixed sites</source>
+            <translation>混合占位</translation>
+        </message>
+        <message>
+            <source>No clear vacuum gap on this axis. Check the surface plane. For a bulk crystal choose Cleave Surface.</source>
+            <translation>该方向没有明显的真空间隙，请核对薄膜所在面。对于块体，请使用“解理表面”。</translation>
+        </message>
+        <message>
+            <source>Surface plane</source>
+            <translation>薄膜所在面</translation>
+        </message>
+        <message>
+            <source>The missing third lattice vector will be created.</source>
+            <translation>将补齐缺少的第三个晶格矢量。</translation>
+        </message>
+        <message>
+            <source>The new cell will retain mixed-site occupancies. Verify the surface plane before applying. Continue?</source>
+            <translation>调整晶胞时将保留混合占位。请先核对薄膜所在面。是否继续？</translation>
+        </message>
+        <message>
+            <source>The total gap between periodic images is measured perpendicular to the film. Half of the gap is placed on each side.</source>
+            <translation>沿薄膜法线测量相邻薄膜之间的真空总厚度，居中后两侧各占一半。</translation>
+        </message>
+        <message>
+            <source>Total vacuum</source>
+            <translation>真空总厚度</translation>
+        </message>
+        <message>
+            <source>{} plane · adjust {}</source>
+            <translation>{} 面 · 调整 {} 轴</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+    </context>
 <context>
     <name>WelcomePage</name>
     <message>
@@ -2700,6 +2887,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Examples</source>
             <translation>示例库</translation>
+        </message>
+        <message>
+            <source>Unavailable or moved</source>
+            <translation>已移动或暂时无法访问</translation>
         </message>
     </context>
     <context>
@@ -2831,6 +3022,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>text</source>
             <translation>文本</translation>
+        </message>
+        <message>
+            <source>Unavailable or moved</source>
+            <translation>已移动或暂时无法访问</translation>
         </message>
     </context>
 
@@ -3006,6 +3201,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>(No structures registered — add some to the project first.)</source>
             <translation>（项目尚未登记任何结构——请先添加。）</translation>
+        </message>
+        <message>
+            <source>Unavailable or moved</source>
+            <translation>已移动或暂时无法访问</translation>
         </message>
     </context>
     <context>
@@ -3719,6 +3918,21 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Titanium dioxide · TiO₂</source>
             <translation>二氧化钛 · TiO₂</translation>
+        </message>
+    </context>
+    <context>
+        <name>CellPreview</name>
+        <message>
+            <source>Drag to rotate · scroll to zoom</source>
+            <translation>拖动旋转 · 滚轮缩放</translation>
+        </message>
+        <message>
+            <source>Fit and reset view</source>
+            <translation>重置并适配视角</translation>
+        </message>
+        <message>
+            <source>Preview</source>
+            <translation>三维预览</translation>
         </message>
     </context>
 </TS>

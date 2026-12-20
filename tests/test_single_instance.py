@@ -4,13 +4,14 @@ A second launch forwards its CLI file to the running window through a
 QLocalServer named pipe and exits — no second process or window.
 """
 
-from pathlib import Path
-
+import json
 import threading
+import time
 
 import pytest
 from ase.build import bulk
-from PySide6.QtTest import QTest
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox
 
 from vaspen.ui.main_window import MainWindow
@@ -45,8 +46,11 @@ def _forward(filepath):
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()
+    deadline = time.monotonic() + 6
     while worker.is_alive():
-        QTest.qWait(25)
+        QCoreApplication.processEvents()
+        worker.join(.005)
+        assert time.monotonic() < deadline
     return result["r"]
 
 
@@ -57,20 +61,19 @@ def test_forward_without_running_instance_returns_false(tmp_path):
     assert _forward(None) is False
 
 
-def test_forward_hands_file_to_running_window(window, tmp_path):
+def test_forward_hands_file_to_running_window(window, tmp_path, qtbot):
     f = tmp_path / "forwarded.vasp"
     bulk("Si", "diamond", a=5.43, cubic=True).write(f, format="vasp")
     assert _forward(str(f)) is True
-    QTest.qWait(300)  # let the server deliver open_requested
+    qtbot.waitUntil(lambda: window._structure.filepath == str(f), timeout=3000)
     assert window._structure.n_atoms == 8
     assert window._structure.filepath == str(f)
 
 
-def test_forward_without_file_only_raises(window):
+def test_forward_without_file_only_raises(window, qtbot):
     """A bare second launch raises the window and loads nothing."""
-    _si_path = Path("nonexistent-for-forward.vasp")
-    assert _forward(None) is True
-    QTest.qWait(300)
+    with qtbot.waitSignal(window._single_instance.open_requested, timeout=3000):
+        assert _forward(None) is True
     assert window._structure.n_atoms == 0  # nothing loaded
 
 
@@ -88,7 +91,7 @@ def test_second_server_same_name_does_not_crash(window):
     assert _forward(None) is True
 
 
-def test_forwarded_nonexistent_path_ignored(window, tmp_path, monkeypatch):
+def test_forwarded_nonexistent_path_ignored(window, tmp_path, monkeypatch, qtbot):
     """A second launch with a nonexistent file just raises the window;
     the running window shows the standard open-failure box (the user
     is at the keyboard) and loads nothing."""
@@ -98,6 +101,30 @@ def test_forwarded_nonexistent_path_ignored(window, tmp_path, monkeypatch):
         staticmethod(lambda *a, **k: asked.append(True) or QMessageBox.Ok))
     # the window's own single-instance server delivers
     assert _forward(str(tmp_path / "nope.vasp")) is True
-    QTest.qWait(300)
+    qtbot.waitUntil(lambda: bool(asked), timeout=3000)
     assert window._structure.n_atoms == 0
     assert asked  # standard open-failure feedback
+
+
+def test_partial_handoff_waits_for_complete_message(qtbot):
+    server = SingleInstanceServer()
+    assert server.listen()
+    requested = []
+    server.open_requested.connect(requested.append)
+    client = QLocalSocket()
+    try:
+        client.connectToServer(server._server_name)
+        assert client.waitForConnected(500)
+        payload = json.dumps({"path": "硅.vasp"}, ensure_ascii=False).encode("utf-8")
+        client.write(payload[:11])
+        client.flush()
+        qtbot.waitUntil(lambda: bool(server._server.findChildren(QLocalSocket)))
+        assert not requested
+        client.write(payload[11:] + b"\n")
+        client.flush()
+        qtbot.waitUntil(lambda: client.canReadLine())
+        assert bytes(client.readLine()) == b"ok\n"
+        assert requested == ["硅.vasp"]
+    finally:
+        client.abort()
+        server.stop()

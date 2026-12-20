@@ -116,10 +116,6 @@
       <translation>Generate &amp;POTCAR...</translation>
     </message>
     <message>
-      <source>&amp;Tools</source>
-      <translation>&amp;Tools</translation>
-    </message>
-    <message>
       <source>&amp;Cleave Surface...</source>
       <translation>&amp;Cleave Surface...</translation>
     </message>
@@ -226,10 +222,6 @@ has been modified on disk. Reload and discard your unsaved changes?</translation
       <translation>Open a calculation project (project.json)</translation>
     </message>
     <message>
-      <source>Close Pro&amp;ject</source>
-      <translation>Close Pro&amp;ject</translation>
-    </message>
-    <message>
       <source>Detach the open project (files stay on disk)</source>
       <translation>Detach the open project (files stay on disk)</translation>
     </message>
@@ -276,10 +268,6 @@ Initialize a new project here?</translation>
     <message>
       <source>Added to project: {}</source>
       <translation>Added to project: {}</translation>
-    </message>
-    <message>
-      <source>Recent &amp;Projects</source>
-      <translation>Recent &amp;Projects</translation>
     </message>
     <message>
       <source>(No recent projects)</source>
@@ -360,10 +348,6 @@ Initialize a new project here?</translation>
     <message>
       <source>Edit the unit cell parameters with live preview</source>
       <translation>Edit the unit cell parameters with live preview</translation>
-    </message>
-    <message>
-      <source>Find &amp;Symmetry...</source>
-      <translation>Find &amp;Symmetry...</translation>
     </message>
     <message>
       <source>Analyze the space group and symmetrize the structure</source>
@@ -682,16 +666,8 @@ Initialize a new project here?</translation>
       <translation>Unfreeze the selected atoms (clear all fixed directions)</translation>
     </message>
     <message>
-      <source>Wrap in &amp;Periodic Cell...</source>
-      <translation>Wrap in &amp;Periodic Cell...</translation>
-    </message>
-    <message>
       <source>Convert a molecule into a periodic structure (vacuum box)</source>
       <translation>Convert a molecule into a periodic structure (vacuum box)</translation>
-    </message>
-    <message>
-      <source>Wrapped in periodic cell ({} Å vacuum).</source>
-      <translation>Wrapped in periodic cell ({} Å vacuum).</translation>
     </message>
     <message>
       <source>Load a structure first.</source>
@@ -774,24 +750,8 @@ Initialize a new project here?</translation>
       <translation>Could not stop run {}: {}</translation>
     </message>
     <message>
-      <source>&amp;Re-box Slab...</source>
-      <translation>&amp;Re-box Slab...</translation>
-    </message>
-    <message>
-      <source>Re-apply the vacuum of a structure that already carries it (e.g. a cut surface)</source>
-      <translation>Re-apply the vacuum of a structure that already carries it (e.g. a cut surface)</translation>
-    </message>
-    <message>
       <source>Re-box Slab</source>
       <translation>Re-box Slab</translation>
-    </message>
-    <message>
-      <source>Re-boxing requires a periodic structure (a full-rank cell with periodic boundary conditions).</source>
-      <translation>Re-boxing requires a periodic structure (a full-rank cell with periodic boundary conditions).</translation>
-    </message>
-    <message>
-      <source>Slab re-boxed (vacuum along c).</source>
-      <translation>Slab re-boxed (vacuum along c).</translation>
     </message>
     <message>
       <source>Creating a supercell</source>
@@ -832,10 +792,6 @@ Continue?</source>
 {} will discard the fractional occupancy information.
 
 Continue?</translation>
-    </message>
-    <message>
-      <source>Wrap in Periodic Cell</source>
-      <translation>Wrap in Periodic Cell</translation>
     </message>
     <message>
       <source>A local job with this run ID is already running.</source>
@@ -920,6 +876,78 @@ Continue?</translation>
     <message>
       <source>Example files</source>
       <translation>Example files</translation>
+    </message>
+    <message>
+      <source>&amp;Re-box Slab…</source>
+      <translation>&amp;Re-box Slab…</translation>
+    </message>
+    <message>
+      <source>&amp;Structure</source>
+      <translation>&amp;Structure</translation>
+    </message>
+    <message>
+      <source>&amp;Wrap Atoms into Cell</source>
+      <translation>&amp;Wrap Atoms into Cell</translation>
+    </message>
+    <message>
+      <source>Adjust vacuum normal to a film and center it</source>
+      <translation>Adjust vacuum normal to a film and center it</translation>
+    </message>
+    <message>
+      <source>All atoms are already inside the cell.</source>
+      <translation>All atoms are already inside the cell.</translation>
+    </message>
+    <message>
+      <source>Atoms moved into the primary cell: {}</source>
+      <translation>Atoms moved into the primary cell: {}</translation>
+    </message>
+    <message>
+      <source>For an isolated molecule choose Structure → Molecule in a Box.</source>
+      <translation>For an isolated molecule choose Structure → Molecule in a Box.</translation>
+    </message>
+    <message>
+      <source>Map atoms to the primary image along periodic axes</source>
+      <translation>Map atoms to the primary image along periodic axes</translation>
+    </message>
+    <message>
+      <source>Molecule in a &amp;Box…</source>
+      <translation>Molecule in a &amp;Box…</translation>
+    </message>
+    <message>
+      <source>Re-boxing requires two periodic in-plane lattice vectors.</source>
+      <translation>Re-boxing requires two periodic in-plane lattice vectors.</translation>
+    </message>
+    <message>
+      <source>Slab centered with the requested normal vacuum.</source>
+      <translation>Slab centered with the requested normal vacuum.</translation>
+    </message>
+    <message>
+      <source>The periodic lattice vectors are invalid.</source>
+      <translation>The periodic lattice vectors are invalid.</translation>
+    </message>
+    <message>
+      <source>Unavailable or moved</source>
+      <translation>Unavailable or moved</translation>
+    </message>
+    <message>
+      <source>Wrapped in periodic cell · {} Å</source>
+      <translation>Wrapped in periodic cell · {} Å</translation>
+    </message>
+    <message>
+      <source>&amp;Close Project</source>
+      <translation>&amp;Close Project</translation>
+    </message>
+    <message>
+      <source>Find S&amp;ymmetry...</source>
+      <translation>Find S&amp;ymmetry...</translation>
+    </message>
+    <message>
+      <source>Molecule in a Box</source>
+      <translation>Molecule in a Box</translation>
+    </message>
+    <message>
+      <source>Recent Proj&amp;ects</source>
+      <translation>Recent Proj&amp;ects</translation>
     </message>
   </context>
   <context>
@@ -1936,20 +1964,60 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
   <context>
     <name>PeriodicWrapDialog</name>
     <message>
-      <source>Wrap in Periodic Cell</source>
-      <translation>Wrap in Periodic Cell</translation>
-    </message>
-    <message>
-      <source>The structure is not periodic. VASPen will create a periodic cell around it with vacuum padding on each side.</source>
-      <translation>The structure is not periodic. VASPen will create a periodic cell around it with vacuum padding on each side.</translation>
-    </message>
-    <message>
-      <source>Vacuum padding:</source>
-      <translation>Vacuum padding:</translation>
-    </message>
-    <message>
       <source>Remember this value</source>
       <translation>Remember this value</translation>
+    </message>
+    <message>
+      <source>Box shape</source>
+      <translation>Box shape</translation>
+    </message>
+    <message>
+      <source>Cell lengths
+{}
+
+Gap between copies (x, y, z)
+{}</source>
+      <translation>Cell lengths
+{}
+
+Gap between copies (x, y, z)
+{}</translation>
+    </message>
+    <message>
+      <source>Center the molecule in a periodic cell. Bond lengths and angles stay the same.</source>
+      <translation>Center the molecule in a periodic cell. Bond lengths and angles stay the same.</translation>
+    </message>
+    <message>
+      <source>Create Box</source>
+      <translation>Create Box</translation>
+    </message>
+    <message>
+      <source>Cubic</source>
+      <translation>Cubic</translation>
+    </message>
+    <message>
+      <source>Custom lengths</source>
+      <translation>Custom lengths</translation>
+    </message>
+    <message>
+      <source>Increase each length beyond the molecular span.</source>
+      <translation>Increase each length beyond the molecular span.</translation>
+    </message>
+    <message>
+      <source>Molecule in a Box</source>
+      <translation>Molecule in a Box</translation>
+    </message>
+    <message>
+      <source>Orthorhombic</source>
+      <translation>Orthorhombic</translation>
+    </message>
+    <message>
+      <source>Vacuum per side</source>
+      <translation>Vacuum per side</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
     </message>
   </context>
   <context>
@@ -2455,24 +2523,8 @@ a = {:.3f} Å   b = {:.3f} Å   c = {:.3f} Å
       <translation>Miller Indices</translation>
     </message>
     <message>
-      <source>Layers:</source>
-      <translation>Layers:</translation>
-    </message>
-    <message>
-      <source>Number of atomic layers in the slab.
-More layers = thicker slab, more computational cost.</source>
-      <translation>Number of atomic layers in the slab.
-More layers = thicker slab, more computational cost.</translation>
-    </message>
-    <message>
       <source>Vacuum:</source>
       <translation>Vacuum:</translation>
-    </message>
-    <message>
-      <source>Vacuum thickness added above the slab.
-Standard: 10–15 Å for surface calculations.</source>
-      <translation>Vacuum thickness added above the slab.
-Standard: 10–15 Å for surface calculations.</translation>
     </message>
     <message>
       <source>Termination</source>
@@ -2485,20 +2537,6 @@ Standard: 10–15 Å for surface calculations.</translation>
     <message>
       <source>Top: {top}, bottom: {bottom}</source>
       <translation>Top: {top}, bottom: {bottom}</translation>
-    </message>
-    <message>
-      <source>{n} atoms · {v} Å vacuum</source>
-      <translation>{n} atoms · {v} Å vacuum</translation>
-    </message>
-    <message>
-      <source>For BULK structures (dense periodic crystals).
-Structures that already carry vacuum belong to Tools → Re-box Slab.
-
-Preview: the main view shows the cut slab; rotate/zoom to inspect it. Structure editing is paused until you close this dialog.</source>
-      <translation>For BULK structures (dense periodic crystals).
-Structures that already carry vacuum belong to Tools → Re-box Slab.
-
-Preview: the main view shows the cut slab; rotate/zoom to inspect it. Structure editing is paused until you close this dialog.</translation>
     </message>
     <message>
       <source>No Structure</source>
@@ -2553,6 +2591,70 @@ Preview: the main view shows the cut slab; rotate/zoom to inspect it. Structure 
     <message>
       <source>Cleaving</source>
       <translation>Cleaving</translation>
+    </message>
+    <message>
+      <source>Adjust existing vacuum…</source>
+      <translation>Adjust existing vacuum…</translation>
+    </message>
+    <message>
+      <source>Choose a readable three-dimensional bulk crystal without a vacuum layer.</source>
+      <translation>Choose a readable three-dimensional bulk crystal without a vacuum layer.</translation>
+    </message>
+    <message>
+      <source>Choose bulk crystal…</source>
+      <translation>Choose bulk crystal…</translation>
+    </message>
+    <message>
+      <source>Choose the parent bulk crystal for a new face. A finite film does not determine the missing layers.</source>
+      <translation>Choose the parent bulk crystal for a new face. A finite film does not determine the missing layers.</translation>
+    </message>
+    <message>
+      <source>Cut a new face from a bulk crystal. To keep the current film and change only the gap, choose Structure → Re-box Slab. Rotate the main preview to inspect the cut.</source>
+      <translation>Cut a new face from a bulk crystal. To keep the current film and change only the gap, choose Structure → Re-box Slab. Rotate the main preview to inspect the cut.</translation>
+    </message>
+    <message>
+      <source>Empty interval normal to {} · {:.2f} Å. </source>
+      <translation>Empty interval normal to {} · {:.2f} Å. </translation>
+    </message>
+    <message>
+      <source>I confirm the current cell is a bulk crystal</source>
+      <translation>I confirm the current cell is a bulk crystal</translation>
+    </message>
+    <message>
+      <source>Minimum thickness in multiples of the interplanar spacing. A repeat may contain more than one atomic layer.</source>
+      <translation>Minimum thickness in multiples of the interplanar spacing. A repeat may contain more than one atomic layer.</translation>
+    </message>
+    <message>
+      <source>Parent bulk · {} · {} atoms. Indices refer to this crystal. The current film and its surface edits will not be repeated.</source>
+      <translation>Parent bulk · {} · {} atoms. Indices refer to this crystal. The current film and its surface edits will not be repeated.</translation>
+    </message>
+    <message>
+      <source>Plane spacings</source>
+      <translation>Plane spacings</translation>
+    </message>
+    <message>
+      <source>Source for Miller indices</source>
+      <translation>Source for Miller indices</translation>
+    </message>
+    <message>
+      <source>Total empty gap perpendicular to the surface, split equally on both sides.</source>
+      <translation>Total empty gap perpendicular to the surface, split equally on both sides.</translation>
+    </message>
+    <message>
+      <source>Using the current cell as bulk. Any vacuum will repeat.</source>
+      <translation>Using the current cell as bulk. Any vacuum will repeat.</translation>
+    </message>
+    <message>
+      <source>{n} atoms · {h} Å film · {v} Å vacuum</source>
+      <translation>{n} atoms · {h} Å film · {v} Å vacuum</translation>
+    </message>
+    <message>
+      <source>Apply Surface</source>
+      <translation>Apply Surface</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
     </message>
   </context>
   <context>
@@ -2728,24 +2830,74 @@ This is the standard VASP pseudopotential directory layout.</translation>
       <translation>Re-box Slab</translation>
     </message>
     <message>
-      <source>For periodic structures that already carry vacuum (e.g. cut surfaces): layers split across the periodic boundary are unwrapped, the vacuum along c is re-applied and the slab is centered. The in-plane cell stays unchanged.
-
-For BULK structures, use Calculate → Cleave Surface.</source>
-      <translation>For periodic structures that already carry vacuum (e.g. cut surfaces): layers split across the periodic boundary are unwrapped, the vacuum along c is re-applied and the slab is centered. The in-plane cell stays unchanged.
-
-For BULK structures, use Calculate → Cleave Surface.</translation>
-    </message>
-    <message>
-      <source>Vacuum:</source>
-      <translation>Vacuum:</translation>
-    </message>
-    <message>
       <source>Remember this value</source>
       <translation>Remember this value</translation>
     </message>
     <message>
-      <source>Re-boxing</source>
-      <translation>Re-boxing</translation>
+      <source>Adjust slab vacuum</source>
+      <translation>Adjust slab vacuum</translation>
+    </message>
+    <message>
+      <source>Apply Vacuum</source>
+      <translation>Apply Vacuum</translation>
+    </message>
+    <message>
+      <source>Choose a cell with two independent in-plane vectors.</source>
+      <translation>Choose a cell with two independent in-plane vectors.</translation>
+    </message>
+    <message>
+      <source>Current gap    {}
+Film thickness    {:.2f} Å
+New normal height    {:.2f} Å
+Vacuum per side    {:.2f} Å</source>
+      <translation>Current gap    {}
+Film thickness    {:.2f} Å
+New normal height    {:.2f} Å
+Vacuum per side    {:.2f} Å</translation>
+    </message>
+    <message>
+      <source>Join layers split at the cell boundary</source>
+      <translation>Join layers split at the cell boundary</translation>
+    </message>
+    <message>
+      <source>Make the adjusted vector perpendicular</source>
+      <translation>Make the adjusted vector perpendicular</translation>
+    </message>
+    <message>
+      <source>Mixed sites</source>
+      <translation>Mixed sites</translation>
+    </message>
+    <message>
+      <source>No clear vacuum gap on this axis. Check the surface plane. For a bulk crystal choose Cleave Surface.</source>
+      <translation>No clear vacuum gap on this axis. Check the surface plane. For a bulk crystal choose Cleave Surface.</translation>
+    </message>
+    <message>
+      <source>Surface plane</source>
+      <translation>Surface plane</translation>
+    </message>
+    <message>
+      <source>The missing third lattice vector will be created.</source>
+      <translation>The missing third lattice vector will be created.</translation>
+    </message>
+    <message>
+      <source>The new cell will retain mixed-site occupancies. Verify the surface plane before applying. Continue?</source>
+      <translation>The new cell will retain mixed-site occupancies. Verify the surface plane before applying. Continue?</translation>
+    </message>
+    <message>
+      <source>The total gap between periodic images is measured perpendicular to the film. Half of the gap is placed on each side.</source>
+      <translation>The total gap between periodic images is measured perpendicular to the film. Half of the gap is placed on each side.</translation>
+    </message>
+    <message>
+      <source>Total vacuum</source>
+      <translation>Total vacuum</translation>
+    </message>
+    <message>
+      <source>{} plane · adjust {}</source>
+      <translation>{} plane · adjust {}</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
     </message>
   </context>
   <context>
@@ -2813,6 +2965,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Examples</source>
       <translation>Examples</translation>
+    </message>
+    <message>
+      <source>Unavailable or moved</source>
+      <translation>Unavailable or moved</translation>
     </message>
   </context>
   <context>
@@ -2944,6 +3100,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>text</source>
       <translation>text</translation>
+    </message>
+    <message>
+      <source>Unavailable or moved</source>
+      <translation>Unavailable or moved</translation>
     </message>
   </context>
   
@@ -3118,6 +3278,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>(No structures registered — add some to the project first.)</source>
       <translation>(No structures registered — add some to the project first.)</translation>
+    </message>
+    <message>
+      <source>Unavailable or moved</source>
+      <translation>Unavailable or moved</translation>
     </message>
   </context>
   <context>
@@ -3831,6 +3995,21 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Titanium dioxide · TiO₂</source>
       <translation>Titanium dioxide · TiO₂</translation>
+    </message>
+  </context>
+  <context>
+    <name>CellPreview</name>
+    <message>
+      <source>Drag to rotate · scroll to zoom</source>
+      <translation>Drag to rotate · scroll to zoom</translation>
+    </message>
+    <message>
+      <source>Fit and reset view</source>
+      <translation>Fit and reset view</translation>
+    </message>
+    <message>
+      <source>Preview</source>
+      <translation>Preview</translation>
     </message>
   </context>
 </TS>

@@ -637,33 +637,33 @@ def cut_surface(h: int, k: int, l: int, layers: int = 4,
         slab = SurfaceCutter(model).cut_termination(
             (int(h), int(k), int(l)), int(layers), float(vacuum),
             int(termination))
-        SESSION.replace_atoms(slab.atoms)
+        model.replace_atoms(slab.atoms, bulk_reference=slab.bulk_reference)
         return {"ok": True, "miller": [int(h), int(k), int(l)],
                 "termination": int(termination),
                 **_structure_summary(model)}
 
 
 @tool
-def rebox_slab(vacuum: float, allow_disorder_loss: bool = False) -> dict:
-    """Re-box the current slab: unwrap layers split across the periodic
-    boundary, re-apply the requested vacuum along c and center the slab.
-    The in-plane cell, atom set and atom order are unchanged (frozen
-    flags and magmoms carry over 1:1). For structures that already
-    carry vacuum — use cut_surface to cleave a bulk.
+def rebox_slab(vacuum: float, allow_disorder_loss: bool = False,
+               axis: str = "auto", perpendicular: bool = False) -> dict:
+    """Center a film and set its total normal vacuum without changing site order.
 
     Args:
-        vacuum: Vacuum spacing along c in Angstrom (slabs may use
-            larger values than molecules — up to 100 in the GUI).
-        allow_disorder_loss: Confirm discarding partial occupancies.
+        vacuum: Total perpendicular spacing in Angstrom.
+        allow_disorder_loss: Accepted for compatibility. Occupancies are retained.
+        axis: Lattice vector to adjust, auto, a, b or c.
+        perpendicular: Align the adjusted vector with the plane normal.
     """
     with SESSION.lock:
         model = SESSION.require_model()
-        _check_disorder(model, allow_disorder_loss, "Re-boxing")
         from vaspen.core.surface import rebox_slab as _rebox_slab
 
-        result = _rebox_slab(model.atoms, float(vacuum))
-        SESSION.replace_atoms(result, fixed_flags=model.fixed_flags,
-                              magmoms=model.magmoms)
+        if axis not in ("auto", "a", "b", "c"):
+            raise ValueError("Choose auto, a, b or c.")
+        result = _rebox_slab(model.atoms, float(vacuum),
+                             axis=None if axis == "auto" else "abc".index(axis),
+                             perpendicular=perpendicular)
+        model.apply_cell_geometry(result)
         return {"ok": True, **_structure_summary(model)}
 
 

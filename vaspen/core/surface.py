@@ -18,6 +18,9 @@ from pymatgen.core import Element
 from pymatgen.core.surface import SlabGenerator
 from pymatgen.io.ase import AseAtomsAdaptor
 
+from vaspen.core.cell_geometry import (
+    film_geometry, join_film, needs_bulk_reference, resize_film,
+)
 from vaspen.core.structure import StructureModel
 
 
@@ -114,43 +117,26 @@ def _standard_slab_cell(atoms: Atoms, vacuum: float) -> Atoms:
     # boundary, which would inflate the thickness measured below.
     atoms = _unwrap_layers(atoms)
     cell = np.asarray(atoms.get_cell().array, dtype=float)
-    frac = np.asarray(atoms.get_scaled_positions(), dtype=float)
     a, b, c = cell
     n = np.cross(a, b)
     area = float(np.linalg.norm(n))
-    n = n / area
+    n /= area
+    if np.dot(c, n) < 0:
+        n *= -1
 
-    # 1. Reduce the in-plane basis; re-express the fractional x/y.
+    # A basis change does not move Cartesian sites. In particular the
+    # asymmetric integer transform of an fcc (001) cell must not shear
+    # the AB stacking. Rotate the original positions just once.
     v1, v2 = _reduce_in_plane(a, b, n, area)
-    x_ref = v1 / np.linalg.norm(v1)
-    y_ref = np.cross(n, x_ref)
-    # canonical presentation: det along +n (kept), a into +x_ref, b
-    # into +y_ref — all four variants are rotations of the same basis
-    variants = [(v1, v2), (v2, -v1), (-v1, -v2), (-v2, v1)]
-    v1, v2 = max(variants,
-                 key=lambda p: (float(np.dot(p[0], x_ref))
-                                + float(np.dot(p[1], y_ref))))
-    basis = np.column_stack([a, b])
-    c1, *_ = np.linalg.lstsq(basis, v1, rcond=None)
-    c2, *_ = np.linalg.lstsq(basis, v2, rcond=None)
-    m = np.column_stack([np.round(c1), np.round(c2)]).astype(int)
-    if abs(float(np.linalg.det(m))) != 1:
-        # Fallback: keep pymatgen's in-plane basis (never corrupt data).
-        v1, v2 = a, b
-        m = np.eye(2, dtype=int)
-    frac[:, :2] = np.linalg.solve(m.T, frac[:, :2].T).T
-    cell[0], cell[1] = v1, v2
+    if np.dot(np.cross(v1, v2), n) < 0:
+        v2 = -v2
+    x = v1 / np.linalg.norm(v1)
+    y = np.cross(n, x)
+    rot = np.vstack([x, y, n])
+    cart = atoms.positions @ rot.T
+    rcell = np.array([v1, v2]) @ rot.T
 
-    # 2. Pure rotation: n → z, a → +x (a, b land in the xy-plane).
-    x_w = v1 / np.linalg.norm(v1)
-    z_w = n
-    y_w = np.cross(z_w, x_w)
-    y_w /= np.linalg.norm(y_w)
-    rot = np.vstack([x_w, y_w, z_w])  # rows = new-frame axes (det +1)
-    cart = (frac @ cell) @ rot.T
-    rcell = cell @ rot.T
-
-    # 3. Exact vacuum + centering along the (now z) normal.
+    # Exact vacuum and centering along the (now z) normal.
     zmin, zmax = cart[:, 2].min(), cart[:, 2].max()
     c_z = (zmax - zmin) + float(vacuum)
     cart[:, 2] += c_z / 2.0 - (zmin + zmax) / 2.0
@@ -215,85 +201,37 @@ def _subscript_formula(formula: str) -> str:
 
 
 def _unwrap_layers(atoms: Atoms) -> Atoms:
-    """Fold layers split across the periodic c boundary into one block.
+    """Join across the original c boundary at the widest cyclic gap."""
+    return join_film(atoms, film_geometry(atoms, 2, join=True))
 
-    Clusters the atoms by their fractional-c gaps (gap > 3× the smallest
-    breaks a cluster — the vacuum gap dominates a wrapped slab), keeps
-    the largest cluster as the reference window and folds every other
-    atom back into it with integer ±c translations. The atom set and
-    order are unchanged; the returned cell is untouched.
+
+def rebox_slab(atoms: Atoms, vacuum: float, *, axis: int | None = None,
+               join: bool | None = None, perpendicular: bool = False) -> Atoms:
+    """Set total vacuum measured normal to the film, retaining site order.
+
+    The default chooses the missing periodic axis of a sheet, or the
+    widest perpendicular gap in a fully periodic cell. An explicit axis
+    overrides that suggestion. By default the box keeps its shear.
     """
-    out = atoms.copy()
-    frac = np.asarray(out.get_scaled_positions(), dtype=float)
-    z = frac[:, 2]  # fractional coordinate along c
-
-    order = np.argsort(z)
-    z_sorted = z[order]
-    gaps = np.diff(z_sorted)
-    if len(gaps) == 0:
-        return out  # a single atom has nothing to unwrap
-    thresh = 3.0 * gaps.min()
-    clusters: list[np.ndarray] = []
-    start = 0
-    for i, g in enumerate(gaps):
-        if g > thresh:
-            clusters.append(order[start:i + 1])
-            start = i + 1
-    clusters.append(order[start:])
-    main = max(clusters, key=len)
-    lo, hi = z[main].min(), z[main].max()
-    # fold every atom into the contiguous window around the main
-    # cluster (integer c translations — the atom set is unchanged)
-    for i in range(len(out)):
-        while z[i] < lo - 0.5:
-            z[i] += 1.0
-        while z[i] > hi + 0.5:
-            z[i] -= 1.0
-    frac[:, 2] = z
-    out.set_scaled_positions(frac)
-    return out
+    return resize_film(atoms, vacuum, axis=axis, join=join, perpendicular=perpendicular)
 
 
-def rebox_slab(atoms: Atoms, vacuum: float) -> Atoms:
-    """Re-box a slab: unwrap split layers, re-apply vacuum, center.
+def _check_bulk(atoms: Atoms, confirmed: bool) -> None:
+    if not atoms.pbc.all() or (not confirmed and needs_bulk_reference(atoms)):
+        raise ValueError(
+            "An existing slab or large empty gap requires the parent bulk for a new "
+            "Miller cut. Load a bulk structure or use rebox_slab to change vacuum.")
 
-    The standalone "Re-box Slab" feature (Tools menu) for periodic
-    structures that already carry vacuum (e.g. cut surfaces). Unwraps
-    layers that periodic wrapping would split across the boundary
-    (pure ±c translations per atom), then re-applies the requested
-    vacuum along c with the slab centered. The in-plane cell (a, b)
-    is untouched, the atom order and set are unchanged (fixed flags /
-    magnetic moments map 1:1); only the c length and a rigid c-shift
-    differ from the input.
 
-    Raises:
-        ValueError: If the cell is not full-rank with pbc (a molecule
-            cannot be re-boxed) or ``vacuum`` is not positive.
-    """
-    if not (atoms.get_cell().rank == 3 and atoms.pbc.any()):
-        raise ValueError("Re-boxing requires a periodic structure "
-                         "(a full-rank cell with periodic boundary "
-                         "conditions).")
-    if not float(vacuum) > 0:
-        raise ValueError("Vacuum must be positive.")
-    out = _unwrap_layers(atoms)
-    cell = np.asarray(out.get_cell().array, dtype=float)
-    c = cell[2]
-    c_len = float(np.linalg.norm(c))
-
-    # exact vacuum + centering along c (works for any c orientation)
-    proj = out.get_positions() @ (c / c_len)
-    zmin, zmax = proj.min(), proj.max()
-    new_c = (c / c_len) * ((zmax - zmin) + float(vacuum))
-    out.translate((c / c_len) * ((zmax - zmin + float(vacuum)) / 2.0
-                                 - (zmin + zmax) / 2.0))
-    cell[2] = new_c
-    out.set_cell(cell)
-    frac = out.get_scaled_positions()
-    frac -= np.floor(frac)
-    out.set_scaled_positions(frac)
-    return out
-
+def bulk_for_cut(model: StructureModel) -> Atoms:
+    """Use a known parent crystal, never reconstruct a lattice from a finite slab."""
+    source = model.bulk_reference
+    if source is not None:
+        _check_bulk(source, True)
+        return source
+    atoms = model.atoms
+    _check_bulk(atoms, False)
+    return atoms
 
 def supercell_in_plane(atoms: Atoms, a: int, b: int) -> Atoms:
     """Repeat the slab a×b in the surface plane (c untouched).
@@ -325,11 +263,9 @@ class _ComputeOrder:
 
 def _slab_info(slab, vacuum: float) -> SlabInfo:
     """One termination through the standard post-processing pipeline."""
-    # get_orthogonal_c_slab makes c ⊥ a,b (pymatgen's raw box is
-    # sheared — the vacuum tilted relative to the normal); then
-    # re-express in the conventional presentation (standard
-    # orientation, exact vacuum, centered).
-    atoms = AseAtomsAdaptor.get_atoms(slab.get_orthogonal_c_slab())
+    # Join split layers with the original c vector before discarding
+    # the lateral component of the vacuum vector.
+    atoms = AseAtomsAdaptor.get_atoms(slab)
     atoms = _standard_slab_cell(atoms, float(vacuum))
     top, bottom = _surface_compositions(atoms)
     return SlabInfo(
@@ -350,6 +286,12 @@ def _slab_generator(atoms: Atoms, miller: tuple[int, int, int],
     our `_standard_slab_cell` centers exactly anyway. Single place so
     ``iter_slabs`` and ``slab_count`` stay in sync.
     """
+    divisor = int(np.gcd.reduce(np.abs(miller)))
+    if divisor == 0:
+        raise ValueError("Miller indices must not all be zero.")
+    if layers < 1 or not np.isfinite(vacuum) or vacuum < 0:
+        raise ValueError("Use positive layers and a finite non-negative vacuum.")
+    miller = tuple(int(h) // divisor for h in miller)
     return SlabGenerator(
         AseAtomsAdaptor.get_structure(atoms),
         miller,
@@ -441,12 +383,14 @@ def _possible_terminations(gen: SlabGenerator) -> list[float]:
 
 
 def slab_count(atoms: Atoms, miller: tuple[int, int, int],
-               layers: int = 4, vacuum: float = 15.0) -> int | None:
+               layers: int = 4, vacuum: float = 15.0, *,
+               confirmed_bulk: bool = False) -> int | None:
     """Number of terminations — instant (no slab is built).
 
     Returns None when the shift enumeration is unavailable on the
     current pymatgen (the whole-list fallback path of ``iter_slabs``).
     """
+    _check_bulk(atoms, confirmed_bulk)
     try:
         return len(_possible_terminations(
             _slab_generator(atoms, miller, layers, vacuum)))
@@ -460,6 +404,7 @@ def iter_slabs(
     layers: int = 4,
     vacuum: float = 15.0,
     order: _ComputeOrder | None = None,
+    *, confirmed_bulk: bool = False,
 ):
     """Yield the unique terminations one at a time as ``(index, SlabInfo)``.
 
@@ -476,6 +421,7 @@ def iter_slabs(
     Fallback: if pymatgen exposes no shift enumeration hook, the whole
     list is computed at once and yielded in a burst (same output).
     """
+    _check_bulk(atoms, confirmed_bulk)
     gen = _slab_generator(atoms, miller, layers, vacuum)
     # filter_out_sym_slabs=False: keep mirror-pair cleavages as
     # separate choices (e.g. SrTiO3 (100) offers SrO-top and TiO2-top
@@ -581,8 +527,9 @@ class SurfaceCutter:
             ValueError: If the Miller indices are invalid or the cut
                 cannot be performed.
         """
+        source = bulk_for_cut(self._model)
         return [info for _index, info in
-                iter_slabs(self._model.atoms, miller, layers, vacuum)]
+                iter_slabs(source, miller, layers, vacuum, confirmed_bulk=True)]
 
     def cut_termination(
         self,
@@ -605,7 +552,9 @@ class SurfaceCutter:
         Raises:
             IndexError: If ``termination`` is out of range.
         """
-        return StructureModel(self.slabs(miller, layers, vacuum)[termination].atoms)
+        slab = StructureModel(self.slabs(miller, layers, vacuum)[termination].atoms)
+        slab.set_bulk_reference(bulk_for_cut(self._model))
+        return slab
 
     def cut_with_thickness(
         self,
@@ -623,7 +572,7 @@ class SurfaceCutter:
         Returns:
             A new StructureModel containing the slab.
         """
-        atoms = self._model.atoms.copy()
+        atoms = bulk_for_cut(self._model).copy()
 
         d_spacing = _d_hkl(atoms, miller)
 
@@ -631,4 +580,6 @@ class SurfaceCutter:
         layers = max(1, int(thickness / d_spacing))
 
         slab_atoms = ase_surface(atoms, miller, layers=layers, vacuum=vacuum)
-        return StructureModel(slab_atoms)
+        result = StructureModel(slab_atoms)
+        result.set_bulk_reference(atoms)
+        return result

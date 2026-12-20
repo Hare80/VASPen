@@ -1,5 +1,21 @@
 # Release notes
 
+## 0.5.1
+
+### 中文
+
+- 最近文件、项目和已登记结构不可用时以浅色显示。记录会保留，文件恢复后可以重新打开。
+- 将晶格、超胞、对称性和表面工具归入 **结构** 菜单。支持沿周期方向将越界原子移回晶胞。分子真空盒可预览正交、立方和自定尺寸。
+- 薄膜真空按表面法线测量，可调整所在面并接回跨边界的层。保留原子顺序、手动键、部分占位、冻结标志和磁矩。
+- 修正带真空的薄膜换面时重复堆叠空隙，以及面内基矢变换导致的堆垛偏移。Cu(111) 示例已关联原始块体。外部薄膜可另选参考块体。重新解理不会复制旧表面上的吸附物或局部修改。
+
+### English
+
+- Unavailable files and projects stay visible as dimmed entries and can be reopened once restored.
+- The **Structure** menu groups cell, symmetry and surface operations. Wrap atoms along periodic axes or preview an orthorhombic, cubic or custom molecule box.
+- Slab re-boxing sets the total perpendicular gap and joins split layers. It retains site order, manual bonds, occupancies, constraints and magnetic moments.
+- Re-cutting a film now uses a parent bulk instead of repeating vacuum. The Cu(111) example declares its parent. External films can use a separate bulk file. Corrected a lateral stacking error when reducing the surface basis.
+
 ## 0.5.0
 
 ### 中文

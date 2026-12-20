@@ -4,7 +4,7 @@ A desktop application for crystal structure editing, VASP input preparation and 
 
 [中文用户手册](docs/user-guide-zh.md) · [English user guide](docs/user-guide-en.md) · [Release notes](CHANGELOG.md) · [Windows releases](https://github.com/Hare80/VASPen/releases)
 
-![VASPen 0.5.0 with the bundled diamond structure in the dark theme](docs/media/workspace-en.png)
+![VASPen 0.5.1 with the bundled diamond structure in the dark theme](docs/media/workspace-en.png)
 
 ## Get started
 
@@ -54,6 +54,8 @@ The [public OPTIMADE service](https://www.optimade.org/providers-dashboard/provi
 
 ## Working with structures
 
+- **Structure → Wrap Atoms into Cell** moves out-of-cell atoms along periodic directions. **Molecule in a Box** previews box dimensions and per-face margins. **Re-box Slab** sets the total gap normal to a film while preserving the in-plane cell and site properties.
+- **Cleave Surface** uses Miller indices of the parent crystal. The Cu(111) exercise includes a paired parent. For an external film, choose the original bulk before changing faces. See [surface preparation](docs/user-guide-en.md#8-cleave-a-surface).
 - Open CIF, POSCAR, CONTCAR, XYZ, XSF, PDB and other [supported formats](docs/user-guide-en.md#15-supported-formats). Rotate and inspect structures in the native OpenGL viewport.
 - Edit atoms, lattice vectors, constraints and magnetic moments. Build supercells, cleave surfaces, adjust vacuum and inspect symmetry.
 - Prepare NEB images with linear or IDPP interpolation, inspect individual frames and export VASP image directories. The [examples](examples/README.md) include endpoint pairs.

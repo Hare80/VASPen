@@ -1,6 +1,6 @@
 # VASPen User Guide
 
-**Version 0.5.0** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
+**Version 0.5.1** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
 
 ## 1. Introduction
 
@@ -60,8 +60,8 @@ If you just need the files, select **Files only** in step 3 and choose a destina
 | File | New structure, open, Example Library, Materials Project, save, save as, export POSCAR, projects and recent items |
 | Edit | Undo, redo, atom selection, freezing, bond orders, bond detection and preferences |
 | View | Reset view, display style, unit cell, atom labels, display options, language and panels |
-| Calculate | New calculation, run locally and shortcuts to the INCAR, KPOINTS and POTCAR tabs |
-| Tools | Cleave surface, supercell, wrap in periodic cell, re-box slab, edit lattice and symmetry |
+| Structure | Edit lattice, build a supercell, inspect symmetry, wrap atoms, box a molecule, cleave a surface or adjust slab vacuum |
+| Calculate | Create a calculation, run locally, show Local Calculations and access the INCAR, KPOINTS and POTCAR tabs |
 | Help | Local guide, application version and Qt information |
 
 Use Ctrl+O to open a structure, Ctrl+Shift+O to open a project, Ctrl+S to save, Ctrl+Shift+S to save as, Ctrl+Z to undo and Ctrl+Y to redo.
@@ -77,6 +77,8 @@ The main toolbar provides file operations, calculation setup, local execution, s
 - The status bar shows feedback, atom count and unit-cell information. **Local Calculations** opens when a process starts. Closing this panel leaves the calculation running. Use the **View** menu to reopen a panel.
 
 ### Welcome page
+
+Dimmed entries indicate an unavailable file or project manifest (`project.json`). The entry stays on the list and cannot open until the file returns. Switch back to VASPen or reopen the recent menu to refresh. For a moved file or project, use **Open** or **Open Project** to choose the new location. Missing registered structures are dimmed in the project tree and NEB structure picker.
 
 The application hides inactive editing controls on the welcome page. Click a recent item to select it. Double-click or press Enter to open it. **Open** acts on the selected recent file. **Browse** opens a file picker. **New Structure** enters an empty editing workspace.
 
@@ -112,25 +114,49 @@ The viewport uses orthographic projection. Use the **View** button to look along
 
 Double-click an editable table cell to change the element or coordinate. Frozen positions are read-only. After setting initial moments, inspect `ISPIN` and `MAGMOM` in the INCAR preview.
 
-**Tools → Edit Lattice** previews changes to the cell. **Tools → Supercell** repeats the cell in each lattice direction. Operations that lose partial occupancy information ask for confirmation. Save modified models to a new file before creating a run.
+**Structure → Edit Lattice** previews changes to the cell. **Structure → Supercell** repeats the cell in each lattice direction. Operations that lose partial occupancy information ask for confirmation. Save modified models to a new file before creating a run.
 
 ## 8. Cleave a Surface
 
-Use **Tools → Cleave Surface** on a periodic bulk structure. Enter Miller indices, the number of layers and the vacuum thickness. Terminations are computed in the background. Click a candidate to preview it and prioritize its computation.
+Use **Structure → Cleave Surface…** and set the Miller indices, number of interplanar spacings and total vacuum. The list of terminations fills in the background. Select a candidate to prioritize its preview. Check the surface compositions and actual thickness before clicking **Apply Surface**. The spacing count sets a minimum thickness. The number of atomic layers depends on the crystal and termination.
 
-Confirm a termination. The c-axis is aligned with the surface normal and the slab is centered between vacuum regions. Inspect the resulting layers, exposed faces and cell before saving a new file. You can undo a cut. To change the vacuum of an existing slab, use section 9.
+**Change the exposed face of an existing film**
+
+1. Open Copper (111) slab under **Examples → Surfaces and sheets**. Choose **Structure → Cleave Surface…**. The dialog identifies the four-atom conventional fcc copper cell supplied as the parent crystal.
+2. Enter `1 1 1`, four plane spacings and 15 Å vacuum. With a 1 × 1 in-plane repeat, expect four atoms, about 6.25 Å of film and a normal cell height of about 21.25 Å.
+3. Try `0 0 1` or `2 1 1`. Each new face comes from the same parent bulk. The calculation excludes the original 24 Å gap and any edits specific to that film. Save a copy first to retain adsorbates, defects or other changes.
+
+![Cleaving a new surface from the parent copper crystal](media/cut-en.png)
+
+Indices refer to the selected crystal. Check its axes and choose a conventional cell for conventional Miller indices. See the [pymatgen surface model documentation](https://pymatgen.org/pymatgen.core.html#pymatgen.core.surface.SlabGenerator).
+
+A surface generated in the current session normally keeps a parent crystal in memory. A standalone POSCAR does not contain this reference. For an external sheet with two periodic axes or a prominent gap, click **Choose bulk crystal…** to supply the original bulk. Confirm the current cell as a bulk crystal only for a genuine three-dimensional material, such as a porous framework. A finite film cannot uniquely determine missing layers. To retain the film and adjust its spacing, use **Adjust existing vacuum…**.
 
 ## 9. Re-box Slab
 
-Use **Tools → Re-box Slab** to reset the vacuum along c. The range is 0.5–100 Å and the default is 15 Å. The in-plane cell, atom order, constraints and magnetic moments are preserved. One Undo reverses the operation.
+Open the copper (111) example and choose **Structure → Re-box Slab…**. It starts with 36 atoms and a 24 Å gap. At 15 Å total vacuum, it retains 36 atoms and a film thickness of about 6.25 Å. A margin of 7.5 Å per side gives a perpendicular height of about 21.25 Å.
+
+![Normal gap, thickness and live preview for the copper film](media/rebox-en.png)
+
+- **Surface plane** sets the direction of measurement. Choosing ab adjusts the component of c perpendicular to ab. In a tilted cell this can differ from the length of c. Check the suggested plane, which uses periodicity and the widest gap.
+- **Join layers split at the cell boundary** places the seam in the largest empty interval and rejoins the layers by full original lattice translations. Inspect films with several similar gaps carefully. Nonperiodic directions keep their existing separation by default.
+- **Make the adjusted vector perpendicular** removes its in-plane component. By default the existing shear is retained. Two independent periodic vectors are enough to construct a missing third vector.
+
+Total vacuum ranges from 0.5 to 100 Å and defaults to 15 Å. The in-plane vectors, atom order, mixed occupancies, constraints and initial magnetic moments are preserved. Choose **Apply Vacuum** to update the model. You can undo in one step or save to a new file.
 
 ## 10. Symmetry
 
-Use **Tools → Find Symmetry** to see the space group of a periodic structure or the point group of a molecule. For a periodic model you can also symmetrize positions or convert to a conventional or primitive cell. The number and order of atoms or the cell orientation may change. Keep the source and save a separate copy after inspection.
+Use **Structure → Find Symmetry** to see the space group of a periodic structure or the point group of a molecule. For a periodic model you can also symmetrize positions or convert to a conventional or primitive cell. The number and order of atoms or the cell orientation may change. Keep the source and save a separate copy after inspection.
 
-## 11. Wrap in Periodic Cell
+## 11. Wrap atoms and box molecules
 
-Saving a molecule as VASP or CIF, or starting a calculation with it, prompts for vacuum padding. Alternatively, use **Tools → Wrap in Periodic Cell**. Choose 0.5–50 Å, with 5 Å as the default. VASPen centers the molecule in a periodic cell. This operation can be undone.
+**For an existing periodic cell**, choose **Structure → Wrap Atoms into Cell**. VASPen moves atoms into the primary cell by whole lattice translations along periodic directions. The cell and nonperiodic directions remain unchanged. Individual atoms are wrapped separately, so a molecule crossing a boundary may look split. For a film that needs to be joined at a boundary, see section 9.
+
+**For a molecule**, choose **Structure → Molecule in a Box…**. Saving to POSCAR or CIF and starting a new calculation also offer this dialog. An orthorhombic box uses the molecular span plus two margins along each axis. A cubic box uses the largest resulting length for all sides. Custom lengths can match boxes for different structures. Each length must exceed the corresponding molecular span.
+
+![Benzene in an orthorhombic box, with distances between copies](media/box-en.png)
+
+This dialog uses **vacuum per side**, from 0.5 to 50 Å with a default of 5 Å. In an orthorhombic box, 5 Å on each side gives a 10 Å gap between adjacent bounding boxes. Check the preview and click **Create Box**. Bond lengths and angles stay unchanged. Undo reverses the edit in one step.
 
 ## 12. NEB Workflow
 

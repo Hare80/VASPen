@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from vaspen.ui.path_state import is_file
+
 
 class StructurePickerDialog(QDialog):
     """Pick one of the open project's registered structures."""
@@ -53,25 +55,33 @@ class StructurePickerDialog(QDialog):
 
     def _fill(self) -> None:
         structures = self._project.structures
+        first = None
         for entry in structures:
             formula = entry.get("formula", "")
             text = entry["id"] + (f"  ({formula})" if formula else "")
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, entry["id"])
-            item.setToolTip(str(self._project.root / entry["file"]))
+            path = self._project.root / entry["file"]
+            if is_file(path):
+                if first is None:
+                    first = item
+                item.setToolTip(str(path))
+            else:
+                item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
+                item.setToolTip(self.tr("Unavailable or moved"))
             self._list.addItem(item)
         has_structures = bool(structures)
         self._list.setVisible(has_structures)
         self._empty_label.setVisible(not has_structures)
-        if has_structures:
-            self._list.setCurrentRow(0)
+        if first is not None:
+            self._list.setCurrentItem(first)
         self._buttons.button(
-            QDialogButtonBox.StandardButton.Ok).setEnabled(has_structures)
+            QDialogButtonBox.StandardButton.Ok).setEnabled(first is not None)
 
     def selected_structure_id(self) -> str | None:
         """Id of the picked structure (None when nothing selected)."""
         item = self._list.currentItem()
-        if item is None:
+        if item is None or not item.flags() & Qt.ItemIsEnabled:
             return None
         return item.data(Qt.ItemDataRole.UserRole)
 
@@ -81,4 +91,7 @@ class StructurePickerDialog(QDialog):
         structure_id = self.selected_structure_id()
         if structure_id is None:
             return None
-        return self._project.structure_path(structure_id)
+        try:
+            return self._project.structure_path(structure_id)
+        except ValueError:
+            return None

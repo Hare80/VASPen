@@ -61,7 +61,6 @@ from vaspen.core.neb import (
     neb_distance,
     suggest_n_images,
 )
-from vaspen.core.structure import wrap_in_padded_cell
 from vaspen.core.vasp_input import (
     generate_poscar,
     parse_incar_content,
@@ -573,10 +572,16 @@ class PoscarPanel(QWidget):
         """
         if atoms.get_cell().rank == 3 and atoms.pbc.any():
             return atoms
-        dlg = PeriodicWrapDialog(self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return wrap_in_padded_cell(atoms, dlg.padding)
+        if atoms.pbc.any():
+            from vaspen.core.structure import StructureModel
+            from vaspen.ui.rebox_dialog import ReBoxDialog
+            dlg = ReBoxDialog(StructureModel(atoms.copy()), self)
+        else:
+            dlg = PeriodicWrapDialog(self, atoms=atoms)
+        try:
+            return dlg.result_atoms if dlg.exec() == QDialog.DialogCode.Accepted else None
+        finally:
+            dlg.deleteLater()
 
     def _update_diagnostics(self) -> None:
         """Recompute path distance + suggested image count for the pair."""

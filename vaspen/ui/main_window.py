@@ -198,10 +198,11 @@ class MainWindow(QMainWindow):
             self.tr("Open a calculation project (project.json)"))
         self.act_open_project.triggered.connect(self._on_open_project)
 
-        self.act_close_project = QAction(self.tr("Close Pro&ject"), self)
+        self.act_close_project = QAction(self.tr("&Close Project"), self)
         self.act_close_project.setStatusTip(
             self.tr("Detach the open project (files stay on disk)"))
         self.act_close_project.triggered.connect(self._on_close_project)
+        self.act_close_project.setEnabled(False)
 
         self.act_quit = QAction(self.tr("&Quit"), self)
         self.act_quit.setShortcut(QKeySequence.Quit)
@@ -301,15 +302,16 @@ class MainWindow(QMainWindow):
         self.act_supercell.setStatusTip(self.tr("Create a supercell"))
         self.act_supercell.triggered.connect(self._on_supercell)
 
-        self.act_wrap_periodic = QAction(self.tr("Wrap in &Periodic Cell..."), self)
+        self.act_wrap_atoms = QAction(self.tr("&Wrap Atoms into Cell"), self)
+        self.act_wrap_atoms.setStatusTip(self.tr("Map atoms to the primary image along periodic axes"))
+        self.act_wrap_atoms.triggered.connect(self._on_wrap_atoms)
+        self.act_wrap_periodic = QAction(self.tr("Molecule in a &Box…"), self)
         self.act_wrap_periodic.setStatusTip(
             self.tr("Convert a molecule into a periodic structure (vacuum box)"))
         self.act_wrap_periodic.triggered.connect(self._on_wrap_periodic)
 
-        self.act_rebox = QAction(self.tr("&Re-box Slab..."), self)
-        self.act_rebox.setStatusTip(self.tr(
-            "Re-apply the vacuum of a structure that already carries it "
-            "(e.g. a cut surface)"))
+        self.act_rebox = QAction(self.tr("&Re-box Slab…"), self)
+        self.act_rebox.setStatusTip(self.tr("Adjust vacuum normal to a film and center it"))
         self.act_rebox.triggered.connect(self._on_rebox)
 
         self.act_edit_lattice = QAction(self.tr("Edit &Lattice..."), self)
@@ -317,7 +319,7 @@ class MainWindow(QMainWindow):
             self.tr("Edit the unit cell parameters with live preview"))
         self.act_edit_lattice.triggered.connect(self._on_edit_lattice)
 
-        self.act_symmetry = QAction(self.tr("Find &Symmetry..."), self)
+        self.act_symmetry = QAction(self.tr("Find S&ymmetry..."), self)
         self.act_symmetry.setStatusTip(
             self.tr("Analyze the space group and symmetrize the structure"))
         self.act_symmetry.triggered.connect(self._on_symmetry)
@@ -424,26 +426,25 @@ class MainWindow(QMainWindow):
     def _create_menu_bar(self) -> None:
         mb: QMenuBar = self.menuBar()
 
-        # File
+        # Keep each recent list next to its corresponding Open action.
         self._menu_file = mb.addMenu(self.tr("&File"))
         self._menu_file.addAction(self.act_new)
         self._menu_file.addAction(self.act_open)
+        self._recent_menu = self._menu_file.addMenu(self.tr("&Recent Files"))
+        self._update_recent_menu()
+        self._menu_file.addSeparator()
         self._menu_file.addAction(self._library.examples)
         self._menu_file.addAction(self._library.materials)
-        self._menu_file.addSeparator()
-        self._menu_file.addAction(self.act_new_project)
-        self._menu_file.addAction(self.act_open_project)
-        self._menu_file.addAction(self.act_close_project)
         self._menu_file.addSeparator()
         self._menu_file.addAction(self.act_save)
         self._menu_file.addAction(self.act_save_as)
         self._menu_file.addAction(self.act_export_poscar)
         self._menu_file.addSeparator()
-        self._recent_menu = self._menu_file.addMenu(self.tr("&Recent Files"))
-        self._update_recent_menu()
-        self._recent_projects_menu = self._menu_file.addMenu(
-            self.tr("Recent &Projects"))
+        self._menu_file.addAction(self.act_new_project)
+        self._menu_file.addAction(self.act_open_project)
+        self._recent_projects_menu = self._menu_file.addMenu(self.tr("Recent Proj&ects"))
         self._update_recent_projects_menu()
+        self._menu_file.addAction(self.act_close_project)
         self._menu_file.addSeparator()
         self._menu_file.addAction(self.act_quit)
 
@@ -485,7 +486,18 @@ class MainWindow(QMainWindow):
         self._menu_lang.addAction(self.act_lang_en)
         self._menu_lang.addAction(self.act_lang_zh)
 
-        # Calculate
+        # Structure preparation precedes calculation and export.
+        self._menu_tools = mb.addMenu(self.tr("&Structure"))
+        self._menu_tools.addAction(self.act_edit_lattice)
+        self._menu_tools.addAction(self.act_supercell)
+        self._menu_tools.addAction(self.act_symmetry)
+        self._menu_tools.addSeparator()
+        self._menu_tools.addAction(self.act_wrap_atoms)
+        self._menu_tools.addAction(self.act_wrap_periodic)
+        self._menu_tools.addSeparator()
+        self._menu_tools.addAction(self.act_surface)
+        self._menu_tools.addAction(self.act_rebox)
+
         self._menu_calc = mb.addMenu(self.tr("&Calculate"))
         self._menu_calc.addAction(self.act_gen_all)
         self._menu_calc.addAction(self.act_run_local)
@@ -493,16 +505,6 @@ class MainWindow(QMainWindow):
         self._menu_calc.addAction(self.act_gen_incar)
         self._menu_calc.addAction(self.act_gen_kpoints)
         self._menu_calc.addAction(self.act_gen_potcar)
-
-        # Tools
-        self._menu_tools = mb.addMenu(self.tr("&Tools"))
-        self._menu_tools.addAction(self.act_surface)
-        self._menu_tools.addAction(self.act_supercell)
-        self._menu_tools.addAction(self.act_wrap_periodic)
-        self._menu_tools.addAction(self.act_rebox)
-        self._menu_tools.addSeparator()
-        self._menu_tools.addAction(self.act_edit_lattice)
-        self._menu_tools.addAction(self.act_symmetry)
 
         # Help
         self._menu_help = mb.addMenu(self.tr("&Help"))
@@ -520,6 +522,11 @@ class MainWindow(QMainWindow):
             (self.act_new, "new"), (self.act_open, "open"), (self.act_save, "save"),
             (self.act_new_project, "new-project"), (self.act_open_project, "project"),
             (self.act_surface, "surface"), (self.act_supercell, "supercell"),
+            (self.act_wrap_atoms, "wrap"), (self.act_wrap_periodic, "box"),
+            (self.act_rebox, "vacuum"), (self.act_edit_lattice, "cell"),
+            (self.act_symmetry, "symmetry"), (self.act_save_as, "save"),
+            (self.act_gen_incar, "text"), (self.act_gen_kpoints, "table"),
+            (self.act_gen_potcar, "text"),
             (self.act_reset_view, "fit"), (self.act_preferences, "preferences"),
             (self.act_undo, "undo"), (self.act_redo, "redo"),
             (self.act_freeze, "lock"), (self.act_unfreeze, "unlock"),
@@ -811,6 +818,9 @@ class MainWindow(QMainWindow):
         # never on viewport buffers, which previews replace temporarily.
         self._central_stack = QStackedWidget(self._central_container)
         self._welcome_page = WelcomePage(self._central_stack)
+        self._welcome_page.availability.changed.connect(self._mark_recent_menus)
+        self._recent_menu.aboutToShow.connect(self._welcome_page.refresh_paths)
+        self._recent_projects_menu.aboutToShow.connect(self._welcome_page.refresh_paths)
         self._central_stack.addWidget(self._welcome_page)
         self._viewport = Viewport3D(self._central_stack)
         self._central_stack.addWidget(self._viewport)
@@ -921,6 +931,8 @@ class MainWindow(QMainWindow):
             act = dock.toggleViewAction()
             act.setText(dock.windowTitle())
             self._menu_view.addAction(act)
+            if dock is self._dock_jobs:
+                self._menu_calc.insertAction(self._menu_calc.actions()[2], act)
 
     # ------------------------------------------------------------------
     # Signal wiring
@@ -1114,6 +1126,7 @@ class MainWindow(QMainWindow):
         """Attach an opened project to the window (panel + recents +
         MCP tool state)."""
         self._project = project
+        self.act_close_project.setEnabled(True)
         self._project_panel.set_project(project)
         self._dock_project.show()
         if self._generate_dialog is not None:
@@ -1134,6 +1147,7 @@ class MainWindow(QMainWindow):
             self._generate_dialog.close()
         logger.info("Project closed: %s", self._project.root)
         self._project = None
+        self.act_close_project.setEnabled(False)
         self._project_panel.set_project(None)
         if self._parked_docks is not None:
             self._dock_project.hide()
@@ -1408,11 +1422,28 @@ class MainWindow(QMainWindow):
                 self.tr("(No recent projects)")).setEnabled(False)
             return
         for path in recent:
-            action = QAction(Path(path).name, self)
+            action = QAction(Path(path).name, self._recent_projects_menu)
             action.setToolTip(path)
+            action.setData(path)
+            if hasattr(self, "_welcome_page"):
+                self._set_recent_state(action, Path(path) / MANIFEST_NAME,
+                                       self._welcome_page.availability.missing)
             action.triggered.connect(
                 lambda checked, p=path: self._open_project_path(p))
             self._recent_projects_menu.addAction(action)
+
+    def _mark_recent_menus(self, missing):
+        for menu, project in ((self._recent_menu, False), (self._recent_projects_menu, True)):
+            for action in menu.actions():
+                raw = action.data()
+                if not raw:
+                    continue
+                path = Path(raw) / MANIFEST_NAME if project else Path(raw)
+                self._set_recent_state(action, path, missing)
+
+    def _set_recent_state(self, action, path, missing):
+        action.setEnabled(path not in missing)
+        action.setStatusTip(self.tr("Unavailable or moved") if path in missing else "")
 
     def _open_file(self, filepath: str) -> None:
         """Load a structure from the given path."""
@@ -1465,7 +1496,7 @@ class MainWindow(QMainWindow):
         """Show the wrap dialog and convert the molecule in place (undoable).
 
         Shared by the save-to-periodic-format flow (_ensure_periodic_for)
-        and the Tools → Wrap in Periodic Cell action. The caller ensures
+        and Structure → Molecule in a Box. The caller ensures
         the model is molecule-like (non-periodic, non-empty).
 
         Returns:
@@ -1473,13 +1504,19 @@ class MainWindow(QMainWindow):
         """
         from vaspen.ui.periodic_wrap_dialog import PeriodicWrapDialog
 
-        dlg = PeriodicWrapDialog(self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return False
-        self._structure.make_periodic(dlg.padding)
-        self._set_status(
-            self.tr("Wrapped in periodic cell ({} Å vacuum).").format(dlg.padding))
-        return True
+        if self._structure.atoms.pbc.any():
+            return self._on_rebox()
+        dlg = PeriodicWrapDialog(self, atoms=self._structure.atoms)
+        try:
+            if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_atoms is None:
+                return False
+            self._structure.apply_cell_geometry(dlg.result_atoms)
+            self._viewport.fit_preview()
+            lengths = " × ".join(f"{v:.3f}" for v in dlg.result_atoms.cell.lengths())
+            self._set_status(self.tr("Wrapped in periodic cell · {} Å").format(lengths))
+            return True
+        finally:
+            dlg.deleteLater()
 
     def _confirm_disorder_poscar_save(self) -> bool:
         """Warn before saving a partially-occupied structure to VASP.
@@ -1857,7 +1894,7 @@ class MainWindow(QMainWindow):
                 self.tr("Load a bulk structure before cleaving a surface."),
             )
             return
-        if not self._structure.is_periodic:
+        if self._structure.atoms.pbc.sum() < 2:
             QMessageBox.information(
                 self,
                 self.tr("Cleave Surface"),
@@ -1875,6 +1912,8 @@ class MainWindow(QMainWindow):
         # open. Editing entry points are paused to prevent conflicts
         # with the live preview (see _set_preview_editing_enabled).
         dlg = SurfaceDialog(self._structure, self._viewport, self)
+        dlg.rebox_requested.connect(dlg.reject)
+        dlg.rebox_requested.connect(self._on_rebox)
         dlg.accepted.connect(lambda: self._apply_surface_result(dlg))
         dlg.finished.connect(lambda _result: self._on_surface_dialog_finished(dlg))
         self._surface_dialog = dlg
@@ -1886,7 +1925,8 @@ class MainWindow(QMainWindow):
     def _apply_surface_result(self, dlg) -> None:
         """Apply the accepted slab to the model (one undo step)."""
         if dlg.result_structure is not None:
-            self._structure.replace_atoms(dlg.result_structure.atoms)
+            self._structure.replace_atoms(
+                dlg.result_structure.atoms, bulk_reference=dlg.result_structure.bulk_reference)
             self._structure.reset_filepath()  # never silently overwrite the bulk file
             self._sync_file_watcher()
             self._set_status(self.tr("Cleaved surface applied."))
@@ -1921,7 +1961,7 @@ class MainWindow(QMainWindow):
         for act in (self.act_new, self.act_open, self.act_surface,
                     self.act_supercell, self.act_edit_lattice,
                     self.act_symmetry,
-                    self.act_wrap_periodic, self.act_rebox,
+                    self.act_wrap_atoms, self.act_wrap_periodic, self.act_rebox,
                     self.act_delete_selection, self.act_undo, self.act_redo,
                     self.act_detect_bonds, self.act_freeze, self.act_unfreeze,
                     self.act_select_all, self.act_select_none,
@@ -1993,8 +2033,20 @@ class MainWindow(QMainWindow):
             self._sync_file_watcher()
             self._set_status(self.tr("Supercell {}×{}×{} created.").format(*dlg.factors))
 
+    def _on_wrap_atoms(self) -> None:
+        if not self._structure.n_atoms or not self._structure.atoms.pbc.any():
+            self._set_status(self.tr("For an isolated molecule choose Structure → Molecule in a Box."))
+            return
+        try:
+            count = self._structure.wrap_into_cell()
+        except ValueError:
+            self._set_status(self.tr("The periodic lattice vectors are invalid."))
+            return
+        self._set_status(self.tr("Atoms moved into the primary cell: {}").format(count)
+                         if count else self.tr("All atoms are already inside the cell."))
+
     def _on_wrap_periodic(self) -> None:
-        """Tools → Wrap in Periodic Cell: convert a molecule in place.
+        """Create a molecule box or complete a two-dimensional cell.
 
         Shares the wrap dialog + make_periodic kernel with the
         save-to-periodic-format flow (_wrap_molecule_to_periodic).
@@ -2002,57 +2054,43 @@ class MainWindow(QMainWindow):
         if self._structure.n_atoms == 0:
             QMessageBox.information(
                 self,
-                self.tr("Wrap in Periodic Cell"),
+                self.tr("Molecule in a Box"),
                 self.tr("Load a structure first."),
             )
             return
         if self._structure.is_periodic:
             QMessageBox.information(
                 self,
-                self.tr("Wrap in Periodic Cell"),
+                self.tr("Molecule in a Box"),
                 self.tr("The structure is already periodic."),
             )
             return
         self._wrap_molecule_to_periodic()
 
-    def _on_rebox(self) -> None:
-        """Tools → Re-box Slab: re-apply vacuum to a slab-like structure.
-
-        The counterpart of Cleave Surface for structures that already
-        carry vacuum. The atom order is unchanged (pure c-translations
-        + re-vacuum), so frozen flags and magnetic moments are carried
-        over 1:1 — unlike cleave, which builds a new atom set.
-        """
+    def _on_rebox(self) -> bool:
+        """Edit the film's normal gap, keeping site-specific data intact."""
         from vaspen.ui.rebox_dialog import ReBoxDialog
 
         if self._structure.n_atoms == 0:
+            QMessageBox.information(self, self.tr("Re-box Slab"), self.tr("Load a structure first."))
+            return False
+        if self._structure.atoms.pbc.sum() < 2:
             QMessageBox.information(
-                self,
-                self.tr("Re-box Slab"),
-                self.tr("Load a structure first."),
-            )
-            return
-        if not self._structure.is_periodic:
-            QMessageBox.information(
-                self,
-                self.tr("Re-box Slab"),
-                self.tr("Re-boxing requires a periodic structure "
-                        "(a full-rank cell with periodic boundary "
-                        "conditions)."),
-            )
-            return
+                self, self.tr("Re-box Slab"),
+                self.tr("Re-boxing requires two periodic in-plane lattice vectors."))
+            return False
         dlg = ReBoxDialog(self._structure, self)
-        if (dlg.exec() == ReBoxDialog.Accepted
-                and dlg.result_atoms is not None):
-            # replace_atoms: one undo step; atom order preserved, so the
-            # frozen flags and initial moments carry over 1:1.
-            self._structure.replace_atoms(
-                dlg.result_atoms,
-                fixed_flags=self._structure.fixed_flags,
-                magmoms=self._structure.magmoms)
-            self._structure.reset_filepath()  # derived structure → Save As
+        try:
+            if dlg.exec() != QDialog.Accepted or dlg.result_atoms is None:
+                return False
+            self._structure.apply_cell_geometry(dlg.result_atoms)
+            self._structure.reset_filepath()
             self._sync_file_watcher()
-            self._set_status(self.tr("Slab re-boxed (vacuum along c)."))
+            self._viewport.fit_preview()
+            self._set_status(self.tr("Slab centered with the requested normal vacuum."))
+            return True
+        finally:
+            dlg.deleteLater()
 
     def _on_edit_lattice(self) -> None:
         from vaspen.ui.lattice_dialog import LatticeDialog
@@ -2141,6 +2179,11 @@ class MainWindow(QMainWindow):
         """Re-translate all texts when the application language changes."""
         if event.type() == QEvent.Type.LanguageChange:
             self._retranslate_ui()
+        elif (event.type() == QEvent.Type.ActivationChange and self.isActiveWindow()
+              and hasattr(self, "_welcome_page")):
+            self._welcome_page.refresh_paths()
+            if hasattr(self, "_project_panel"):
+                self._project_panel.refresh_availability()
         super().changeEvent(event)
 
     def _retranslate_ui(self) -> None:
@@ -2164,7 +2207,7 @@ class MainWindow(QMainWindow):
         self.act_open_project.setText(self.tr("Open Projec&t..."))
         self.act_open_project.setStatusTip(
             self.tr("Open a calculation project (project.json)"))
-        self.act_close_project.setText(self.tr("Close Pro&ject"))
+        self.act_close_project.setText(self.tr("&Close Project"))
         self.act_close_project.setStatusTip(
             self.tr("Detach the open project (files stay on disk)"))
         self.act_quit.setText(self.tr("&Quit"))
@@ -2220,17 +2263,17 @@ class MainWindow(QMainWindow):
         self.act_surface.setStatusTip(self.tr("Cleave a surface/slab from the current structure"))
         self.act_supercell.setText(self.tr("&Supercell..."))
         self.act_supercell.setStatusTip(self.tr("Create a supercell"))
-        self.act_wrap_periodic.setText(self.tr("Wrap in &Periodic Cell..."))
+        self.act_wrap_atoms.setText(self.tr("&Wrap Atoms into Cell"))
+        self.act_wrap_atoms.setStatusTip(self.tr("Map atoms to the primary image along periodic axes"))
+        self.act_wrap_periodic.setText(self.tr("Molecule in a &Box…"))
         self.act_wrap_periodic.setStatusTip(
             self.tr("Convert a molecule into a periodic structure (vacuum box)"))
-        self.act_rebox.setText(self.tr("&Re-box Slab..."))
-        self.act_rebox.setStatusTip(self.tr(
-            "Re-apply the vacuum of a structure that already carries it "
-            "(e.g. a cut surface)"))
+        self.act_rebox.setText(self.tr("&Re-box Slab…"))
+        self.act_rebox.setStatusTip(self.tr("Adjust vacuum normal to a film and center it"))
         self.act_edit_lattice.setText(self.tr("Edit &Lattice..."))
         self.act_edit_lattice.setStatusTip(
             self.tr("Edit the unit cell parameters with live preview"))
-        self.act_symmetry.setText(self.tr("Find &Symmetry..."))
+        self.act_symmetry.setText(self.tr("Find S&ymmetry..."))
         self.act_symmetry.setStatusTip(
             self.tr("Analyze the space group and symmetrize the structure"))
         self.act_about.setText(self.tr("&About VASPen"))
@@ -2240,13 +2283,13 @@ class MainWindow(QMainWindow):
         # Menus
         self._menu_file.setTitle(self.tr("&File"))
         self._recent_menu.setTitle(self.tr("&Recent Files"))
-        self._recent_projects_menu.setTitle(self.tr("Recent &Projects"))
+        self._recent_projects_menu.setTitle(self.tr("Recent Proj&ects"))
         self._menu_edit.setTitle(self.tr("&Edit"))
         self._menu_view.setTitle(self.tr("&View"))
         self._menu_style.setTitle(self.tr("Display &Style"))
         self._menu_lang.setTitle(self.tr("&Language"))
         self._menu_calc.setTitle(self.tr("&Calculate"))
-        self._menu_tools.setTitle(self.tr("&Tools"))
+        self._menu_tools.setTitle(self.tr("&Structure"))
         self._menu_help.setTitle(self.tr("&Help"))
 
         # Toolbar / docks / status bar
@@ -2479,12 +2522,15 @@ class MainWindow(QMainWindow):
             self._recent_menu.addAction(self.tr("(No recent files)")).setEnabled(False)
         else:
             for fp in recent:
-                action = QAction(Path(fp).name, self)
+                action = QAction(Path(fp).name, self._recent_menu)
+                action.setData(fp)
                 action.setToolTip(fp)
+                if hasattr(self, "_welcome_page"):
+                    self._set_recent_state(action, Path(fp), self._welcome_page.availability.missing)
                 action.triggered.connect(lambda checked, p=fp: self._open_file(p))
                 self._recent_menu.addAction(action)
             self._recent_menu.addSeparator()
-            clear_action = QAction(self.tr("Clear Recent Files"), self)
+            clear_action = QAction(self.tr("Clear Recent Files"), self._recent_menu)
             clear_action.triggered.connect(self._clear_recent)
             self._recent_menu.addAction(clear_action)
 
@@ -2577,6 +2623,9 @@ class MainWindow(QMainWindow):
         """Enable Undo/Redo based on the model's edit history."""
         self.act_undo.setEnabled(self._structure.can_undo)
         self.act_redo.setEnabled(self._structure.can_redo)
+        if not self._surface_dialog and not self._generate_dialog:
+            self.act_wrap_atoms.setEnabled(bool(self._structure.n_atoms
+                                                and self._structure.atoms.pbc.any()))
 
     def _on_atom_clicked(self, index: int) -> None:
         """User clicked an atom in the 3D viewport (legacy single-select)."""

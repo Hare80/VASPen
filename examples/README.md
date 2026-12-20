@@ -30,7 +30,7 @@ Click **Examples** on the welcome page or choose **File → Example Library…**
 
 | Structure | Formula | Sites | Exercise |
 | --- | --- | ---: | --- |
-| [Copper (111) slab](03-surfaces/Cu_111_slab.vasp) | Cu | 36 | View the vacuum from the side. Re-box the slab and verify the in-plane cell is unchanged. |
+| [Copper (111) slab](03-surfaces/Cu_111_slab.vasp) | Cu | 36 | Re-box to 15 Å total vacuum. Check that all 36 sites remain. For a new face, cleave from the conventional cell of the [paired copper crystal](02-bulk/Cu_bulk_primitive.vasp). |
 | [Graphene · 3 × 3](03-surfaces/graphene_3x3.xyz) | C | 18 | Inspect the lattice and two periodic directions saved in extended XYZ. |
 | [Molybdenum disulfide monolayer](03-surfaces/MoS2_monolayer.vasp) | MoS2 | 3 | Use a side view to see the S–Mo–S sandwich and the vacuum along c. |
 

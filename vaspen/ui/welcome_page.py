@@ -19,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QBrush, QFont, QPalette
 from PySide6.QtWidgets import (
     QBoxLayout,
     QFrame,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 
 from vaspen.ui.brand import BrandPanel
 from vaspen.ui.icons import bind_icon, icon
+from vaspen.ui.path_state import FileAvailability
 
 
 class WelcomePage(QWidget):
@@ -54,6 +55,8 @@ class WelcomePage(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.availability = FileAvailability(self)
+        self.availability.changed.connect(self._show_availability)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -210,12 +213,13 @@ class WelcomePage(QWidget):
         self._dbl_hint.setVisible(has_files)
         self._no_recent_label.setVisible(not has_files)
         self._update_open_enabled()
+        self.refresh_paths()
 
     def selected_file(self) -> str | None:
         """Full path of the currently selected recent file (None if no
         selection — the Open button is disabled then anyway)."""
         item = self._recent_list.currentItem()
-        if item is None:
+        if item is None or not item.flags() & Qt.ItemIsEnabled:
             return None
         return item.data(Qt.ItemDataRole.UserRole)
 
@@ -224,8 +228,8 @@ class WelcomePage(QWidget):
 
     def _on_item_activated(self, item: QListWidgetItem) -> None:
         # itemActivated = double-click OR Enter.
-        self.open_file_requested.emit(
-            item.data(Qt.ItemDataRole.UserRole))
+        if item.flags() & Qt.ItemIsEnabled:
+            self.open_file_requested.emit(item.data(Qt.ItemDataRole.UserRole))
 
     # ------------------------------------------------------------------
     # Recent projects
@@ -251,11 +255,42 @@ class WelcomePage(QWidget):
         has_projects = bool(projects)
         self._project_list.setVisible(has_projects)
         self._no_projects_label.setVisible(not has_projects)
+        self.refresh_paths()
 
     def _on_project_activated(self, item: QListWidgetItem) -> None:
         # itemActivated = double-click OR Enter.
-        self.open_project_requested.emit(
-            item.data(Qt.ItemDataRole.UserRole))
+        if item.flags() & Qt.ItemIsEnabled:
+            self.open_project_requested.emit(item.data(Qt.ItemDataRole.UserRole))
+
+    def _entries(self):
+        for listing, project in ((self._recent_list, False), (self._project_list, True)):
+            for index in range(listing.count()):
+                item = listing.item(index)
+                value = item.data(Qt.UserRole)
+                path = Path(value)
+                yield item, value, path / "project.json" if project else path, project
+
+    def refresh_paths(self):
+        self.availability.check(entry[2] for entry in self._entries())
+        if self.availability.missing:
+            self._show_availability(self.availability.missing)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_paths()
+
+    def _show_availability(self, missing):
+        faded = self.palette().brush(QPalette.Disabled, QPalette.Text)
+        for item, value, path, project in self._entries():
+            absent = path in missing
+            item.setFlags(item.flags() & ~Qt.ItemIsEnabled if absent
+                          else item.flags() | Qt.ItemIsEnabled)
+            item.setForeground(faded if absent else QBrush())
+            item.setIcon(icon("project" if project else "cell",
+                              "disabled" if absent else ("accent" if project else "muted")))
+            item.setToolTip(self.tr("Unavailable or moved") + "\n" + value if absent else value)
+            item.setData(Qt.AccessibleDescriptionRole, self.tr("Unavailable or moved") if absent else "")
+        self._update_open_enabled()
 
     # ------------------------------------------------------------------
     # i18n (persistent widget — re-applied on live language switch)

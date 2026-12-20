@@ -20,20 +20,25 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QPushButton,
     QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from vaspen.core.cell_geometry import needs_bulk_reference, suggested_film
+from vaspen.core.file_io import FileIO, extract_occupancy
 from vaspen.core.structure import StructureModel
 from vaspen.core.surface import (
     SlabInfo,
@@ -44,6 +49,7 @@ from vaspen.core.surface import (
     supercell_in_plane,
 )
 from vaspen.ui.menu_button import MenuButton
+from vaspen.ui.icons import bind_icon
 from vaspen.ui.tools import confirm_disorder_loss
 
 
@@ -75,13 +81,14 @@ class _SlabTask(QRunnable):
 
     def __init__(self, holder: _SlabResultHolder, atoms: Atoms,
                  key: tuple, generation: int,
-                 order: _ComputeOrder) -> None:
+                 order: _ComputeOrder, *, confirmed_bulk=False) -> None:
         super().__init__()
         self._holder = holder
         self._atoms = atoms
         self._key = key
         self._generation = generation
         self._order = order
+        self._options = {"confirmed_bulk": True} if confirmed_bulk else {}
 
     def run(self) -> None:
         if not self._notify(self._holder.total, self._generation,
@@ -89,7 +96,7 @@ class _SlabTask(QRunnable):
             return
         try:
             for index, info in iter_slabs(self._atoms, *self._key,
-                                          order=self._order):
+                                          order=self._order, **self._options):
                 if not self._notify(self._holder.item, self._generation,
                                     index, info):
                     return
@@ -99,7 +106,7 @@ class _SlabTask(QRunnable):
 
     def _total_hint(self) -> int:
         try:
-            total = slab_count(self._atoms, *self._key)
+            total = slab_count(self._atoms, *self._key, **self._options)
             return total if total is not None else -1
         except Exception:  # noqa: BLE001 — unknown pymatgen internals
             return -1
@@ -124,6 +131,8 @@ class SurfaceDialog(QDialog):
     entry points while the dialog lives (see _set_surface_editing_enabled).
     """
 
+    rebox_requested = Signal()
+
     def __init__(
         self,
         structure_model: StructureModel,
@@ -133,6 +142,15 @@ class SurfaceDialog(QDialog):
         super().__init__(parent)
         self._model = structure_model
         self._viewport = viewport
+        self._bulk = self._model.bulk_reference
+        self._review = self._bulk is not None
+        if not self._review and len(self._model.atoms):
+            try:
+                self._review = needs_bulk_reference(self._model.atoms)
+            except ValueError:
+                self._review = True
+        if not self._review:
+            self._bulk = self._model.atoms
         self.result_structure: StructureModel | None = None
         # Single source of truth: one fixed-length slot per canonical
         # termination (None = computing). The dropdown is always a
@@ -161,10 +179,36 @@ class SurfaceDialog(QDialog):
         self.setWindowFlags(self.windowFlags() | Qt.Tool)  # floats above parent
         self.resize(460, 320)
         self._build_ui()
+        self._show_source()
         self._ensure_slabs()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        self._source_group = QGroupBox()
+        source_layout = QVBoxLayout(self._source_group)
+        self._source_note = QLabel()
+        self._source_note.setWordWrap(True)
+        self._source_note.setTextFormat(Qt.PlainText)
+        source_layout.addWidget(self._source_note)
+        row = QHBoxLayout()
+        self._choose_bulk = QPushButton()
+        self._choose_bulk.clicked.connect(self._load_bulk)
+        bind_icon(self._choose_bulk, "open", "accent")
+        self._adjust = QPushButton()
+        self._adjust.clicked.connect(self._adjust_existing)
+        bind_icon(self._adjust, "surface")
+        row.addWidget(self._choose_bulk)
+        row.addWidget(self._adjust)
+        source_layout.addLayout(row)
+        self._confirm_bulk = QCheckBox()
+        self._confirm_bulk.toggled.connect(self._override_source)
+        source_layout.addWidget(self._confirm_bulk)
+        self._source_group.setVisible(self._review)
+        layout.addWidget(self._source_group)
+        self._parameters = QWidget()
+        layout.addWidget(self._parameters)
+        options = QVBoxLayout(self._parameters)
+        options.setContentsMargins(0, 0, 0, 0)
 
         # ── Miller indices ──
         self._miller_group = QGroupBox(self.tr("Miller Indices"))
@@ -192,7 +236,7 @@ class SurfaceDialog(QDialog):
         miller_layout.addWidget(self._l_spin)
 
         self._miller_group.setLayout(miller_layout)
-        layout.addWidget(self._miller_group)
+        options.addWidget(self._miller_group)
 
         # ── Parameters ──
         params_layout = QFormLayout()
@@ -201,11 +245,11 @@ class SurfaceDialog(QDialog):
         self._layers_spin.setRange(1, 100)
         self._layers_spin.setValue(4)
         self._layers_spin.setToolTip(self.tr(
-            "Number of atomic layers in the slab.\n"
-            "More layers = thicker slab, more computational cost."
+            "Minimum thickness in multiples of the interplanar spacing. "
+            "A repeat may contain more than one atomic layer."
         ))
         self._layers_spin.valueChanged.connect(self._on_params_changed)
-        self._layers_label = QLabel(self.tr("Layers:"))
+        self._layers_label = QLabel(self.tr("Plane spacings"))
         params_layout.addRow(self._layers_label, self._layers_spin)
 
         self._vacuum_spin = QDoubleSpinBox()
@@ -213,8 +257,7 @@ class SurfaceDialog(QDialog):
         self._vacuum_spin.setValue(15.0)
         self._vacuum_spin.setSuffix(" Å")
         self._vacuum_spin.setToolTip(self.tr(
-            "Vacuum thickness added above the slab.\n"
-            "Standard: 10–15 Å for surface calculations."
+            "Total empty gap perpendicular to the surface, split equally on both sides."
         ))
         self._vacuum_spin.valueChanged.connect(self._on_params_changed)
         self._vacuum_label = QLabel(self.tr("Vacuum:"))
@@ -241,7 +284,7 @@ class SurfaceDialog(QDialog):
             "The vacuum direction (c) is never expanded."))
         params_layout.addRow(self._supercell_label, supercell_box)
 
-        layout.addLayout(params_layout)
+        options.addLayout(params_layout)
 
         # ── Termination ──
         self._termination_group = QGroupBox(self.tr("Termination"))
@@ -256,18 +299,15 @@ class SurfaceDialog(QDialog):
         self._termination_label.setWordWrap(True)
         term_layout.addWidget(self._termination_label)
         self._termination_group.setLayout(term_layout)
-        layout.addWidget(self._termination_group)
+        options.addWidget(self._termination_group)
 
         # ── Preview note ──
         self._preview_hint = QLabel(self.tr(
-            "For BULK structures (dense periodic crystals).\n"
-            "Structures that already carry vacuum belong to "
-            "Tools → Re-box Slab.\n\n"
-            "Preview: the main view shows the cut slab; rotate/zoom to "
-            "inspect it. Structure editing is paused until you close this "
-            "dialog."))
+            "Cut a new face from a bulk crystal. To keep the current film and change "
+            "only the gap, choose Structure → Re-box Slab. Rotate the main preview to inspect the cut."))
         self._preview_hint.setWordWrap(True)
-        layout.addWidget(self._preview_hint)
+        options.addWidget(self._preview_hint)
+        self._preview_hint.setVisible(not self._review)
 
         # ── Error hint ──
         self._hint = QLabel("")
@@ -284,9 +324,80 @@ class SurfaceDialog(QDialog):
         # ── Buttons ──
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self._ok_button = buttons.button(QDialogButtonBox.Ok)
+        self._ok_button.setObjectName("runLocal")
+        bind_icon(self._ok_button, "surface", "inverse")
+        self._ok_button.setText(self.tr("Apply Surface"))
+        self._cancel_button = buttons.button(QDialogButtonBox.Cancel)
+        self._cancel_button.setText(self.tr("Cancel"))
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _show_source(self) -> None:
+        if not self._review:
+            return
+        self._source_group.setTitle(self.tr("Source for Miller indices"))
+        self._choose_bulk.setText(self.tr("Choose bulk crystal…"))
+        self._adjust.setText(self.tr("Adjust existing vacuum…"))
+        self._confirm_bulk.setText(self.tr("I confirm the current cell is a bulk crystal"))
+        self._confirm_bulk.setVisible(
+            bool(self._model.atoms.pbc.all()) and
+            (self._bulk is None or self._bulk is self._model.atoms))
+        if self._bulk is None:
+            message = self.tr("Choose the parent bulk crystal for a new face. A finite film "
+                              "does not determine the missing layers.")
+            try:
+                geom = suggested_film(self._model.atoms)
+                if geom.gap > 0:
+                    message = self.tr("Empty interval normal to {} · {:.2f} Å. ").format(
+                        ("bc", "ca", "ab")[geom.axis], geom.gap) + message
+            except ValueError:
+                pass
+        elif self._bulk is self._model.atoms:
+            message = self.tr("Using the current cell as bulk. Any vacuum will repeat.")
+        else:
+            message = self.tr("Parent bulk · {} · {} atoms. Indices refer to this crystal. "
+                              "The current film and its surface edits will not be repeated.").format(
+                                  self._bulk.get_chemical_formula(empirical=True), len(self._bulk))
+        self._source_note.setText(message)
+        self._source_note.setMinimumHeight(self._source_note.heightForWidth(365) + 4)
+        for section in (self._parameters, self._status_label, self._ok_button):
+            section.setVisible(self._bulk is not None)
+        self._choose_bulk.setMinimumHeight(self._choose_bulk.sizeHint().height())
+        self._adjust.setMinimumHeight(self._adjust.sizeHint().height())
+        self._source_group.setMinimumHeight(0)
+        self._source_group.setMinimumHeight(self._source_group.minimumSizeHint().height() + 8)
+        self.resize(max(self.width(), 496), 526 if self._bulk is not None else 225)
+
+    def _load_bulk(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.tr("Choose bulk crystal…"), "", FileIO.file_filter(for_writing=False))
+        if not path:
+            return
+        try:
+            candidate = FileIO.read(path)
+            if not len(candidate) or needs_bulk_reference(candidate):
+                raise ValueError
+        except (ValueError, OSError, RuntimeError, IndexError):
+            self._set_hint("bulk_required")
+            return
+        self._set_bulk(candidate)
+
+    def _override_source(self, checked):
+        self._set_bulk(self._model.atoms if checked else None)
+
+    def _set_bulk(self, source):
+        self._cancel_compute()
+        self._bulk = source
+        self._cache_key = None
+        self._slab_infos = []
+        self._busy = False
+        self._set_hint(None)
+        self._show_source()
+        self._ensure_slabs()
+
+    def _adjust_existing(self):
+        self.rebox_requested.emit()
 
     # ------------------------------------------------------------------
     # Slab computation (debounced; termination switching reuses cache)
@@ -294,6 +405,7 @@ class SurfaceDialog(QDialog):
 
     def _on_params_changed(self, *_args) -> None:
         """Restart the debounce timer so held spinbox arrows recompute once."""
+        self._ok_button.setEnabled(False)
         if self._debounce is None:
             self._debounce = QTimer(self)
             self._debounce.setSingleShot(True)
@@ -309,11 +421,19 @@ class SurfaceDialog(QDialog):
         and the cause is shown in the hint label (no message boxes —
         the live preview flow should not be blocked).
         """
+        if self._bulk is None:
+            self._ok_button.setEnabled(False)
+            self._rebuild_termination_combo()
+            self._status_label.clear()
+            self._viewport.set_structure(self._model.atoms, reset_view=False,
+                                         bonds=self._model.bonds, fixed=self._model.fixed_flags)
+            return
         key = ((self._h_spin.value(), self._k_spin.value(),
                 self._l_spin.value()),
                self._layers_spin.value(),
                float(self._vacuum_spin.value()))
         if key == self._cache_key:
+            self._ok_button.setEnabled(not self._busy and self._displayed_atoms() is not None)
             return
         self._cache_key = key
 
@@ -350,8 +470,8 @@ class SurfaceDialog(QDialog):
         self._rebuild_termination_combo()
         self._ok_button.setEnabled(False)
         self._status_label.setText(self.tr("Computing slab…"))
-        task = _SlabTask(self._result_holder, self._model.atoms.copy(),
-                         key, self._generation, self._order)
+        task = _SlabTask(self._result_holder, self._bulk.copy(),
+                         key, self._generation, self._order, confirmed_bulk=self._review)
         QThreadPool.globalInstance().start(task)
 
     def _on_slabs_total(self, generation: int, total: int) -> None:
@@ -425,7 +545,8 @@ class SurfaceDialog(QDialog):
             self._set_hint("error", str(error))
             self._status_label.setText("")
         else:
-            self._ok_button.setEnabled(bool(self._slab_infos))
+            self._ok_button.setEnabled(self._displayed_atoms() is not None and
+                                       not (self._debounce and self._debounce.isActive()))
             self._set_hint(None)
 
     def _rebuild_termination_combo(self) -> None:
@@ -508,8 +629,9 @@ class SurfaceDialog(QDialog):
                 bottom=_subscript_formula(info.bottom_composition),
             ))
         self._status_label.setText(
-            self.tr("{n} atoms · {v} Å vacuum").format(
-                n=len(atoms), v=f"{self._vacuum_spin.value():.1f}"))
+            self.tr("{n} atoms · {h} Å film · {v} Å vacuum").format(
+                n=len(atoms), h=f"{max(atoms.positions[:, 2]) - min(atoms.positions[:, 2]):.2f}",
+                v=f"{self._vacuum_spin.value():.2f}"))
 
     def _set_hint(self, state: str | None, detail: str = "") -> None:
         """Show/clear the error hint; state is remembered for retranslate."""
@@ -518,6 +640,8 @@ class SurfaceDialog(QDialog):
         if state == "zero_miller":
             self._hint.setText(
                 self.tr("At least one Miller index must be non-zero."))
+        elif state == "bulk_required":
+            self._hint.setText(self.tr("Choose a readable three-dimensional bulk crystal without a vacuum layer."))
         elif state == "error":
             self._hint.setText(
                 self.tr("Could not create slab:\n{}").format(detail))
@@ -529,6 +653,13 @@ class SurfaceDialog(QDialog):
     # ------------------------------------------------------------------
 
     def _on_accept(self) -> None:
+        if self._bulk is None:
+            return
+        if self._debounce is not None and self._debounce.isActive():
+            self._debounce.stop()
+            self._ensure_slabs()
+            if self._busy:
+                return
         if self._model.n_atoms == 0:
             QMessageBox.warning(
                 self,
@@ -539,7 +670,7 @@ class SurfaceDialog(QDialog):
         # Cleaving rebuilds the structure from scratch — fractional
         # occupancy (disorder) cannot survive it (same policy as the
         # symmetrize confirm). Warn and confirm first.
-        if self._model.has_disorder and not confirm_disorder_loss(
+        if extract_occupancy(self._bulk) is not None and not confirm_disorder_loss(
                 self, self.tr("Cleaving")):
             return
         atoms = self._displayed_atoms()
@@ -551,6 +682,7 @@ class SurfaceDialog(QDialog):
             )
             return
         self.result_structure = StructureModel(atoms.copy())
+        self.result_structure.set_bulk_reference(self._bulk)
         self._cancel_compute()
         self.accept()
 
@@ -576,6 +708,8 @@ class SurfaceDialog(QDialog):
         """
         self._generation += 1
         self._order.cancelled = True
+        if self._debounce is not None:
+            self._debounce.stop()
 
     # ------------------------------------------------------------------
     # Language switching (non-modal/persistent → live retranslate)
@@ -587,17 +721,19 @@ class SurfaceDialog(QDialog):
         super().changeEvent(event)
 
     def _retranslate(self) -> None:
+        self._show_source()
+        self._ok_button.setText(self.tr("Apply Surface"))
+        self._cancel_button.setText(self.tr("Cancel"))
         self.setWindowTitle(self.tr("Cleave Surface / Slab"))
         self._miller_group.setTitle(self.tr("Miller Indices"))
-        self._layers_label.setText(self.tr("Layers:"))
+        self._layers_label.setText(self.tr("Plane spacings"))
         self._layers_spin.setToolTip(self.tr(
-            "Number of atomic layers in the slab.\n"
-            "More layers = thicker slab, more computational cost."
+            "Minimum thickness in multiples of the interplanar spacing. "
+            "A repeat may contain more than one atomic layer."
         ))
         self._vacuum_label.setText(self.tr("Vacuum:"))
         self._vacuum_spin.setToolTip(self.tr(
-            "Vacuum thickness added above the slab.\n"
-            "Standard: 10–15 Å for surface calculations."
+            "Total empty gap perpendicular to the surface, split equally on both sides."
         ))
         self._supercell_label.setText(self.tr("Supercell (a×b):"))
         self._supercell_label.setToolTip(self.tr(
@@ -605,12 +741,8 @@ class SurfaceDialog(QDialog):
             "The vacuum direction (c) is never expanded."))
         self._termination_group.setTitle(self.tr("Termination"))
         self._preview_hint.setText(self.tr(
-            "For BULK structures (dense periodic crystals).\n"
-            "Structures that already carry vacuum belong to "
-            "Tools → Re-box Slab.\n\n"
-            "Preview: the main view shows the cut slab; rotate/zoom to "
-            "inspect it. Structure editing is paused until you close this "
-            "dialog."))
+            "Cut a new face from a bulk crystal. To keep the current film and change "
+            "only the gap, choose Structure → Re-box Slab. Rotate the main preview to inspect the cut."))
         self._rebuild_termination_combo()
         self._set_hint(self._hint_state, self._hint_detail)
         # only refresh the preview info when a preview is actually

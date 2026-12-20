@@ -4,7 +4,7 @@
 
 VASPen is a Python and Qt desktop application for atomic structures, VASP input preparation, calculation projects and local execution. Hare80 maintains the project. The source is distributed under the MIT License.
 
-### 0.5.0 release map
+### 0.5.1 release map
 
 | Area | Entry point | Regression tests |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ VASPen is a Python and Qt desktop application for atomic structures, VASP input 
 | Offline library | `core/examples.py`, `ui/examples_dialog.py` | `test_library_ui.py`, `test_build_release.py` |
 | Materials Project | `core/materials_project.py`, `ui/mp_network.py`, `ui/materials_project_dialog.py` | `test_materials_project.py`, `test_library_ui.py` |
 | Project persistence | `core/project.py`, `core/project_json.py`, `ui/run_editor.py` | `test_project.py`, `test_project_json.py`, `test_run_editor.py` |
+| Cell and film geometry | `core/cell_geometry.py`, `core/surface.py`, `ui/cell_preview.py` | `test_cell_geometry.py`, `test_cell_workflow.py`, `test_surface.py` |
 | Local VASP jobs | `core/runner.py`, `ui/local_run_dialog.py`, `ui/job_panel.py` | `test_runner.py`, `test_local_run_dialog.py`, `test_job_panel.py` |
 | Distribution and guides | `scripts/build.py`, `scripts/manual.py` | `test_build_release.py`, `test_manuals.py` |
 | Large structures | `core/bonds.py`, `ui/structure_tree.py`, `ui/viewport3d.py` | `test_large_structures.py`, `test_bonds.py`, `test_viewport_geometry.py` |
@@ -409,14 +410,12 @@ PyVista was also considered (VTK-based) but is heavier and harder to embed in Qt
 
 `QSettings` is Qt's built-in persistent key-value store. It automatically picks the right backend (Windows registry, Linux `~/.config/`, macOS plist). No extra dependency needed.
 
-### 7.5 Non-periodic → periodic wrap policy (settled 2026-08-13)
+### 7.5 Cell edits and file availability
 
-- **Structure file formats** — resolved through the module-level `resolve_format()` in file_io.py, not ASE's glob matching: extensionless `POSCAR`/`CONTCAR` (any case) and `.poscar`/`.contcar` map to `vasp` on every platform. `FileIO.read` also fixes ASE's CIF reader never setting pbc (cif + full-rank cell → pbc=True); scoped to cif only so xyz molecules round-trip unchanged. The Save As filter advertises `*.vasp *.poscar *.contcar POSCAR CONTCAR` as one VASP entry.
-- **Saving a molecule to a periodic format** (vasp-family / cif) converts the **model in place** (option B, in-place conversion): `MainWindow._ensure_periodic_for()` shows `PeriodicWrapDialog` (vacuum padding, default **5 Å**, range 0.5–50, "remember" checkbox → `periodic_wrap_padding` / `remember_wrap_padding` in QSettings). On OK, `StructureModel.make_periodic(padding)` wraps: cell = diag(bbox extent + 2×padding), atoms shifted so bbox center = cell center (exactly `padding` vacuum on every face), pbc=(T,T,T). Undoable, emits `structure_modified`, camera preserved, filepath NOT reset. Cancel aborts the save.
-- The same flow runs before **New Calculation** (POSCAR + KPOINTS mesh need a cell). Saving to xyz never triggers it.
-- **Slabs** (pbc partially True with a full-rank cell) count as periodic and are never re-boxed. `is_periodic` = `cell.rank == 3 and pbc.any()` (structure.py).
-- **`FileIO.write` stays pure** (no dialogs, no mutation): saving a rank-<3 cell to vasp/cif raises a translatable `ValueError` before any file is created — the UI wrap makes this unreachable in normal flow.
-- **CIF space-group headers (settled 2026-08-16):** the CIF reader sanitizes unusable space-group headers before ASE parses — a number tag (`_symmetry_Int_Tables_number` etc.) valued `0`/`?`/`.`/blank is dropped, and a blank/unknown H-M symbol is rewritten to `'P 1'` (identity database metadata; the file's explicit symmetry operations then define the structure — a `0`-numbered export with its own ops parses exactly). Usable headers pass through byte-identical. Pinned by tests in test_file_io.py.
+- Use `ui/path_state.py` to check the listed recent paths or registered structures off the GUI thread. An unavailable project is one whose manifest cannot be found. Do not drop missing history entries. Refresh them on activation and when the recent menus open.
+- Under **Structure**, `wrap_into_cell` applies integer images only in directions with periodic boundaries. Molecule boxes use `molecule_box` for both preview and acceptance. Padding is per face. Cubic cells use the largest dimension and custom boxes must exceed the span on every axis. NEB endpoint preparation works on copies.
+- Use `StructureModel.apply_cell_geometry` for one-to-one cell operations to preserve manual bonds, IDs, flags, moments, occupancy metadata and selection. Apply edits in one undo step after confirmation. Re-boxing detaches the file path to protect the original film. The original cell of a partially periodic sheet must survive conversion.
+- `FileIO.write` remains a non-interactive writer. Continue to validate periodic formats before writing. A box or film preview is disposable, and cancel must leave the document intact.
 
 ### 7.6 Offline examples and Materials Project
 
@@ -630,40 +629,15 @@ a ∥ x, b in the xy-plane — the VESTA-style presentation; spglib's own
 basis reads as a skewed box). Pure rotation — atom distances unchanged.
 See examples/02-bulk/Cu_bulk_primitive.vasp (fcc primitive, a=3.61/√2, 60°).
 
-**Cleave vs re-box are separate features, no vacuum detection
-(settled 2026-08-15, user decision):** pymatgen SlabGenerator assumes a
-dense bulk (per its manual); an automatic vacuum-detection heuristic
-mis-flagged dense bulks (e.g. a 134-atom cell with near-coplanar
-layers), so detection is deliberately REMOVED — no such code may be
-re-introduced.
-- **Calculate → Cleave Surface** (bulk inputs only; the dialog says so
-  and points to the re-box feature). `slabs()` is a pure pymatgen
-  pipeline (orthogonal c + standard presentation + exact vacuum).
-  **Performance (settled 2026-08-15):** pymatgen's `center_slab` is a
-  per-atom neighbor search (~10× slower than everything else,
-  profiled) — the generator runs with `center_slab=False` and
-  `_standard_slab_cell` unwraps (`_unwrap_layers`) + centers exactly;
-  do NOT set center_slab back to True. Terminations are enumerated
-  incrementally: `_possible_terminations` (ported from pymatgen's
-  get_slabs internals, exact shift list) + `iter_slabs` generator;
-  the dialog announces the total first (placeholder slots), fills
-  items progressively and a click on an unloaded item jumps the
-  compute queue (shared `_ComputeOrder.priority`, GIL-atomic, no
-  locks). Whole-list `get_slabs` remains the fallback for unknown
-  pymatgen versions. **The termination menu is built ONCE at `total`
-  and never rebuilt** — arriving items update their label IN PLACE
-  via `MenuButton.setItemText` (an open menu must not flicker);
-  `setItemText` never emits and keeps the selection/popup state.
-- **Tools → Re-box Slab** (`rebox_slab(atoms, vacuum)` +
-  `vaspen/ui/rebox_dialog.py`, next to Wrap in Periodic Cell) for
-  structures that already carry vacuum: unwraps layers split across
-  the periodic boundary (±c translations), re-applies the vacuum along
-  c with the slab centered; the in-plane cell and the atom ORDER are
-  unchanged. Applied via `replace_atoms` with the frozen flags and
-  magmoms carried over 1:1 (same atoms — unlike cleave, which builds a
-  new atom set and clears them); filepath reset, one undo step.
-- Both features confirm before discarding partial occupancy (disorder)
-  — same message pattern as the symmetrize confirm.
+**Surface source and orientation (0.5.1)**
+
+The **Structure → Cleave Surface** dialog uses an explicit parent crystal when available. `StructureModel.bulk_reference` is copied on access and retained through history and one-to-one cell changes. The Cu(111) exercise declares its paired bulk in the catalog. This pairing uses the conventional cell so the indices describe the parent. Generic files are never assigned a crystal based on a formula alone.
+
+A sheet with two periodic axes requires a reference for a new Miller cut. For three periodic axes, a suggested gap of at least 6 Å and more than twice the next gap on that axis triggers review. Treat this heuristic as a prompt to inspect the source. The user can supply a bulk crystal or confirm a genuinely porous three-dimensional cell. Lower-level entry points also validate the input. Never infer a lost bulk stacking sequence from a finite slab. A POSCAR file does not store the in-memory parent.
+
+`iter_slabs` and `slab_count` share the pymatgen generator with `center_slab=False`. The spin box specifies repeats of the reduced Miller spacing. The final number of atomic layers depends on the basis. Enumerate terminations incrementally, retain priority and cancellation, and update the menu in place. For each candidate, join across the widest normal gap with the original lattice translations, then rotate Cartesian coordinates once, reduce the in-plane basis and center with the requested total gap. This preserves lateral stacking in skew cells. Test both nearest-neighbor distances and coordination numbers.
+
+**Structure → Re-box Slab** uses the cross product of the two retained lattice vectors to define the plane normal. The adjusted vector preserves its lateral projection unless the user chooses a perpendicular cell. A two-dimensional input may lack the third vector. A nonperiodic normal defaults to keeping layers as given. For periodic joins, include the last-to-first gap. Re-boxing preserves the atomic set, mixed occupancies, manual bonds and constraints. Cutting a new surface creates a distinct atom set.
 
 ## 7.8.1 Code Review 2026-08-15 — Settled Behaviors (do not re-litigate)
 
@@ -1401,7 +1375,7 @@ An alternative Nuitka path is available via `--nuitka`.
 ### 10.1 Manuals
 
 Edit both Markdown guides in `docs/`. Their illustrations live under
-`docs/media/`. The distribution copies the guides and fourteen reviewed
+`docs/media/`. The distribution copies the guides and twenty reviewed
 screenshots, then `scripts/manual.py` generates two HTML files with
 embedded images and local navigation. Python Markdown is a build-time
 dependency. Pressing F1 resolves the appropriate file in the bundle.

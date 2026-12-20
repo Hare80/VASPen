@@ -244,7 +244,11 @@ def test_neb_nonperiodic_structure_gets_wrapped(qtbot, monkeypatch,
     class _FakeWrapDialog:
         padding = 5.0
 
-        def __init__(self, *a, **k):
+        def __init__(self, *a, atoms, **k):
+            from vaspen.core.cell_geometry import molecule_box
+            self.result_atoms = molecule_box(atoms, self.padding)
+
+        def deleteLater(self):
             pass
 
         def exec(self):

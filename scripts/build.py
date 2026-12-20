@@ -35,7 +35,8 @@ BUNDLED_DOCS = [
     "docs/user-guide-en.md",
     "docs/user-guide-zh.md",
     *(f"docs/media/{name}-{lang}.png"
-      for name in ("home", "workspace", "calculation", "launch", "monitor", "examples", "mp")
+      for name in ("home", "workspace", "calculation", "launch", "monitor", "examples", "mp",
+                   "cut", "rebox", "box")
       for lang in ("zh", "en")),
 ]
 

@@ -23,8 +23,9 @@ def test_guide_sections_and_illustrations(lang):
     assert __version__ in text
     assert re.findall(r"^## (\d+)\.", text, re.M) == [str(i) for i in range(1, 21)]
     illustrations = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", text)
-    assert len(illustrations) == 7
-    assert {f"media/{name}-{lang}.png" for name in ("examples", "mp")} <= set(illustrations)
+    assert len(illustrations) == 10
+    assert {f"media/{name}-{lang}.png" for name in
+            ("examples", "mp", "cut", "rebox", "box")} <= set(illustrations)
     for image in illustrations:
         assert "docs/" + image in BUNDLED_DOCS
         source = path.parent / image
@@ -66,7 +67,7 @@ def test_offline_guide_navigation(tmp_path):
     for lang, other in (("zh", "en"), ("en", "zh")):
         parser = _Links()
         parser.feed((guides / f"user-guide-{lang}.html").read_text("utf-8"))
-        assert parser.images == 7
+        assert parser.images == 10
         fragments = [link[1:] for link in parser.links if link.startswith("#")]
         assert len(fragments) >= 20
         assert set(fragments) <= parser.ids

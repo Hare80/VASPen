@@ -43,6 +43,7 @@ class Example:
     formula: str
     sites: int
     final: str = ""
+    bulk: str = ""
 
     @property
     def section(self) -> str:
@@ -88,6 +89,10 @@ def parse_catalog(raw: str) -> tuple[Example, ...]:
             raise ValueError("Invalid example metadata")
         seen.add(item.path)
         entries.append(item)
+    for item in entries:
+        if item.bulk and (item.section != "03-surfaces" or not _valid_path(item.bulk)
+                          or not item.bulk.startswith("02-bulk/") or item.bulk not in seen):
+            raise ValueError("The parent crystal must be a listed bulk example.")
     return tuple(entries)
 
 
@@ -96,3 +101,25 @@ def read_catalog(root: Path) -> tuple[Example, ...]:
     if path.is_symlink() or path.stat().st_size > 256 * 1024:
         raise ValueError("Invalid example catalog")
     return parse_catalog(path.read_text(encoding="utf-8"))
+
+
+def example_parent(filepath, atoms):
+    """Resolve an explicit teaching pair, never guess a bulk from a formula."""
+    if not filepath or Path(filepath).parent.name != "03-surfaces":
+        return None
+    try:
+        root = examples_dir()
+        name = Path(filepath).resolve().relative_to(root.resolve()).as_posix()
+        catalog = read_catalog(root)
+        item = next(e for e in catalog if e.path == name and e.bulk)
+        bulk = next(e for e in catalog if e.path == item.bulk)
+        from vaspen.core.file_io import FileIO
+        from vaspen.core.symmetry import symmetrize
+
+        ref = FileIO.read(bulk.file(root))
+        if (len(atoms) == item.sites and len(ref) == bulk.sites
+                and set(ref.numbers) == set(atoms.numbers) and ref.pbc.all()):
+            return symmetrize(ref, cell_type="conventional")
+    except (StopIteration, OSError, ValueError, RuntimeError):
+        pass
+    return None

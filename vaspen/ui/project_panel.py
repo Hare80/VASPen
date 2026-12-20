@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QUrl, Qt, Signal
-from PySide6.QtGui import QAction, QDesktopServices
+from PySide6.QtGui import QAction, QBrush, QDesktopServices, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -33,6 +33,7 @@ from vaspen.core.file_io import resolve_format
 from vaspen.core.project import RUN_STATUSES, Project
 from vaspen.core.runner import STDOUT_NAME
 from vaspen.ui.icons import bind_icon, icon
+from vaspen.ui.path_state import FileAvailability
 
 #: Column indices of the tree.
 _COL_NAME = 0
@@ -58,6 +59,8 @@ class ProjectPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._project: Project | None = None
+        self._availability = FileAvailability(self)
+        self._availability.changed.connect(self._mark_structure_paths)
         self._job_is_running = None  # callable(run_id) -> bool
 
         layout = QVBoxLayout(self)
@@ -192,6 +195,28 @@ class ProjectPanel(QWidget):
         with QSignalBlocker(self._tree):
             self._rebuild_tree()
         self._update_controls()
+        self.refresh_availability()
+
+    def refresh_availability(self):
+        paths = ([self._project.root / row["file"] for row in self._project.structures]
+                 if self._project else [])
+        self._availability.check(paths)
+
+    def _mark_structure_paths(self, missing):
+        root = self._tree.topLevelItem(0)
+        if not root or not self._project:
+            return
+        muted = self.palette().brush(QPalette.Disabled, QPalette.Text)
+        for index, entry in enumerate(self._project.structures):
+            item = root.child(index)
+            if not item or item.data(1, Qt.UserRole) != entry["id"]:
+                continue
+            absent = self._project.root / entry["file"] in missing
+            item.setDisabled(absent)
+            item.setIcon(0, icon("cell", "disabled" if absent else "default"))
+            item.setToolTip(0, self.tr("Unavailable or moved") if absent else "")
+            for col in (0, 1):
+                item.setForeground(col, muted if absent else QBrush())
 
     def _rebuild_tree(self) -> None:
         expanded = {item.text(0) for item in self._expanded_items()}
@@ -346,7 +371,7 @@ class ProjectPanel(QWidget):
                 self.structure_open_requested.emit(
                     str(self._project.structure_path(ident)))
             except ValueError:
-                pass  # missing file — status message via main window
+                self.refresh_availability()
         elif kind == "run":
             # the run ROW is the calculation object — its editor opens
             # here (MS convention); files open via the file children

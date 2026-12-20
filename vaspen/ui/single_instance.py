@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 SERVER_NAME = "VASPen"
 _CONNECT_TIMEOUT_MS = 300
+_HANDOFF_TIMEOUT_MS = 800
+_MAX_HANDOFF = 512 * 1024
 
 
 def forward_to_running(filepath: str | None,
@@ -46,12 +48,15 @@ def forward_to_running(filepath: str | None,
     payload = json.dumps({"path": filepath}) + "\n"
     sock.write(payload.encode("utf-8"))
     sock.flush()
-    if not sock.waitForBytesWritten(_CONNECT_TIMEOUT_MS):
-        # On Windows the pipe write completes when the PEER reads; the
-        # peer lives in another process with a running event loop, so
-        # wait for the graceful close instead of dropping the bytes.
-        logger.debug("single-instance write pending — flushing via "
-                     "graceful disconnect")
+    if sock.bytesToWrite():
+        sock.waitForBytesWritten(_CONNECT_TIMEOUT_MS)
+    # A successful local write can precede delivery to the other window.
+    # Keep the pipe open for its receipt, including during first startup.
+    # Older versions have no acknowledgement and still own the window.
+    if not sock.canReadLine():
+        sock.waitForReadyRead(_HANDOFF_TIMEOUT_MS)
+    if not sock.canReadLine() or bytes(sock.readLine()) != b"ok\n":
+        logger.debug("No handoff receipt from the existing window")
     sock.disconnectFromServer()
     if sock.state() != QLocalSocket.LocalSocketState.UnconnectedState:
         sock.waitForDisconnected(_CONNECT_TIMEOUT_MS)
@@ -102,6 +107,7 @@ class SingleInstanceServer(QObject):
     def _on_new_connection(self) -> None:
         while self._server.hasPendingConnections():
             sock = self._server.nextPendingConnection()
+            sock.disconnected.connect(sock.deleteLater)
             sock.readyRead.connect(lambda s=sock: self._read(s))
             # The second launch may have written and disconnected before
             # this slot ran — buffered data does not re-trigger
@@ -110,12 +116,28 @@ class SingleInstanceServer(QObject):
                 self._read(sock)
 
     def _read(self, sock) -> None:
-        payload = bytes(sock.readAll())
-        filepath: str | None = None
+        if sock.property("delivered"):
+            return
+        if sock.bytesAvailable() > _MAX_HANDOFF:
+            sock.abort()
+            return
+        # A path can span several readyRead signals. One launch sends
+        # exactly one newline-terminated message.
+        if not sock.canReadLine():
+            return
+        sock.setProperty("delivered", True)
+        payload = bytes(sock.readLine())
         try:
-            filepath = json.loads(payload.decode("utf-8")).get("path")
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            message = json.loads(payload.decode("utf-8"))
+            filepath = message["path"]
+            if filepath is not None and not isinstance(filepath, str):
+                raise ValueError
+        except (ValueError, KeyError, TypeError, RecursionError):
             logger.warning("single-instance payload unreadable")
-        if filepath is not None and not isinstance(filepath, str):
-            filepath = None
+            sock.disconnectFromServer()
+            return
+        if sock.state() == QLocalSocket.ConnectedState:
+            sock.write(b"ok\n")
+            sock.flush()
+            sock.disconnectFromServer()
         self.open_requested.emit(filepath)

@@ -1111,22 +1111,25 @@ class Viewport3D(QOpenGLWidget):
             self._fit_camera()
             self.update()
 
-    def fit_preview(self) -> None:
+    def fit_preview(self, *, keep_direction: bool = False) -> None:
         """Fit a small inspection window, avoiding end-on views of skew cells.
 
-        Only library previews call this. The main editor still opens along c.
+        Parameter edits can retain the user's current viewing direction.
         Compare a few oblique projections using the actual scene dimensions.
         """
         if not len(self._atom_pos):
             return
+        candidates = ((self._cam_azimuth, self._cam_elevation),) if keep_direction else (
+            (-35, 24), (41, 27), (-63, -20), (115, 20), (145, 42))
+        up = self._cam_up.copy() if keep_direction else np.array([0., 1., 0.])
         self._fit_camera()
-        self._cam_up = np.array([0., 1., 0.])
+        self._cam_up = up
         center = self._cam_center.copy()
         positions = self._atom_pos - center
         frame = self._cell_verts - center if self._cell_verts is not None else None
         aspect = max(1, self.width()) / max(1, self.height())
         best = None
-        for az, el in ((-35, 24), (41, 27), (-63, -20), (115, 20), (145, 42)):
+        for az, el in candidates:
             self._cam_azimuth, self._cam_elevation = az, el
             _, view = self._camera_matrices()
             axes = view[:3, :3]

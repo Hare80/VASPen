@@ -22,10 +22,13 @@ def window(qtbot):
     return w
 
 
-class _FakeWrapDialog:
+class _FakeWrapDialog(QObject):
     """Stands in for PeriodicWrapDialog in UI flow tests."""
 
-    def __init__(self, parent=None, accept=True, padding=12.0):
+    def __init__(self, atoms=None, accept=True, padding=12.0):
+        super().__init__()
+        from vaspen.core.cell_geometry import molecule_box
+        self.result_atoms = molecule_box(atoms, padding) if accept else None
         self.padding = padding
         self.accept_flag = accept
 
@@ -548,7 +551,7 @@ def test_save_as_molecule_to_poscar_wraps(window, monkeypatch, water_molecule, t
     window._structure.load_atoms(water_molecule)
     dest = tmp_path / "mol.POSCAR"
     _patch_save_paths(monkeypatch, dest,
-                      lambda parent=None: _FakeWrapDialog(accept=True, padding=12.0))
+                      lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=True, padding=12.0))
     undo_before = len(window._structure._undo_stack)
 
     window._on_save_as()
@@ -567,7 +570,7 @@ def test_save_as_molecule_cancel_aborts(window, monkeypatch, water_molecule, tmp
     window._structure.load_atoms(water_molecule)
     dest = tmp_path / "mol.POSCAR"
     _patch_save_paths(monkeypatch, dest,
-                      lambda parent=None: _FakeWrapDialog(accept=False))
+                      lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=False))
     undo_before = len(window._structure._undo_stack)
 
     window._on_save_as()
@@ -599,7 +602,7 @@ def test_export_poscar_wraps_molecule(window, monkeypatch, water_molecule, tmp_p
     window._structure.load_atoms(water_molecule)
     dest = tmp_path / "POSCAR"
     _patch_save_paths(monkeypatch, dest,
-                      lambda parent=None: _FakeWrapDialog(accept=True, padding=15.0))
+                      lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=True, padding=15.0))
 
     window._on_export_poscar()
 
@@ -616,7 +619,7 @@ def test_generate_all_wraps_molecule_before_dialog(window, monkeypatch, water_mo
     _FakeGenerateAllDialog.constructed.clear()
     monkeypatch.setattr(
         "vaspen.ui.periodic_wrap_dialog.PeriodicWrapDialog",
-        lambda parent=None: _FakeWrapDialog(accept=True, padding=10.0),
+        lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=True, padding=10.0),
     )
     monkeypatch.setattr(
         "vaspen.ui.main_window.GenerateAllDialog", _FakeGenerateAllDialog)
@@ -640,7 +643,7 @@ def test_generate_all_wrap_cancel_blocks_dialog(window, monkeypatch, water_molec
     _FakeGenerateAllDialog.constructed.clear()
     monkeypatch.setattr(
         "vaspen.ui.periodic_wrap_dialog.PeriodicWrapDialog",
-        lambda parent=None: _FakeWrapDialog(accept=False),
+        lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=False),
     )
     monkeypatch.setattr(
         "vaspen.ui.main_window.GenerateAllDialog", _FakeGenerateAllDialog)
@@ -1192,6 +1195,11 @@ def test_supercell_disorder_warns(window, monkeypatch, disordered_atoms):
 class _FakeSurfaceDialog(QObject):
     """Stands in for the non-modal SurfaceDialog in UI flow tests."""
 
+    rebox_requested = Signal()
+
+    def reject(self):
+        self.finished.emit(0)
+
     accepted = Signal()
     finished = Signal(int)
 
@@ -1529,7 +1537,7 @@ def test_wrap_periodic_action_converts_molecule(window, monkeypatch, water_molec
     window._structure.load_atoms(water_molecule, "mol.xyz")
     monkeypatch.setattr(
         "vaspen.ui.periodic_wrap_dialog.PeriodicWrapDialog",
-        lambda parent=None: _FakeWrapDialog(accept=True, padding=8.0),
+        lambda parent=None, atoms=None: _FakeWrapDialog(atoms, accept=True, padding=8.0),
     )
     undo_before = len(window._structure._undo_stack)
 
@@ -1797,12 +1805,13 @@ def test_model_selection_change_ignored_during_frame_edit(window, monkeypatch):
 # Tools → Re-box Slab (2026-08-15)
 # ----------------------------------------------------------------------
 
-class _FakeReBoxDialog:
+class _FakeReBoxDialog(QObject):
     """Stands in for ReBoxDialog in main-window flow tests."""
 
     Accepted = 1
 
     def __init__(self, model, parent=None):
+        super().__init__()
         self.model = model
 
     def exec(self):

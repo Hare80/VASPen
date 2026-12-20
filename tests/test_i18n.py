@@ -48,6 +48,7 @@ CHECKED_MODULES = (
     ("vaspen/ui/bridge_server.py", "MainWindow"),
     ("vaspen/ui/surface_dialog.py", "SurfaceDialog"),
     ("vaspen/ui/rebox_dialog.py", "ReBoxDialog"),
+    ("vaspen/ui/cell_preview.py", "CellPreview"),
     ("vaspen/ui/symmetry_dialog.py", "SymmetryDialog"),
     ("vaspen/ui/tools.py", "MainWindow"),
     ("vaspen/ui/incar_editor.py", "IncarEditorPanel"),
@@ -240,10 +241,8 @@ def test_compiled_zh_qm_resolves_rebox_strings():
     assert translator.load(str(I18N / "vaspen_zh.qm"))
     for context, source in (
         ("MainWindow", "Re-box Slab"),
-        ("MainWindow", "Re-boxing requires a periodic structure "
-                       "(a full-rank cell with periodic boundary "
-                       "conditions)."),
-        ("MainWindow", "Slab re-boxed (vacuum along c)."),
+        ("MainWindow", "Re-boxing requires two periodic in-plane lattice vectors."),
+        ("MainWindow", "Slab centered with the requested normal vacuum."),
         ("SurfaceDialog", "Cleave Surface / Slab"),
     ):
         translated = translator.translate(context, source)

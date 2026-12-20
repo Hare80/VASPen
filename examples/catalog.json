@@ -97,8 +97,9 @@
       "sites": 36,
       "name_zh": "铜 (111) 表面",
       "name_en": "Copper (111) slab",
-      "guide_zh": "沿侧面看真空层。用重新装箱改变真空，保持面内晶格不变。",
-      "guide_en": "View the vacuum from the side. Re-box the slab and verify the in-plane cell is unchanged."
+      "guide_zh": "用“调整薄膜真空”改变原有间隙。切换晶面时，程序从配套面心立方铜的惯用胞重新解理。",
+      "guide_en": "Re-box the film to change its vacuum. Cleaving a different face uses the conventional cell of the paired fcc copper crystal.",
+      "bulk": "02-bulk/Cu_bulk_primitive.vasp"
     },
     {
       "path": "03-surfaces/graphene_3x3.xyz",

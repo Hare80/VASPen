@@ -36,42 +36,11 @@ def _tr(text: str) -> str:
     return QCoreApplication.translate("StructureModel", text)
 
 
-def wrap_in_padded_cell(atoms: Atoms, padding: float) -> Atoms:
-    """Return a copy of ``atoms`` inside an orthogonal padded periodic cell.
+def wrap_in_padded_cell(atoms: Atoms, padding: float, *, cubic=False, lengths=None) -> Atoms:
+    """Return a centered molecule in a periodic box, with padding on each face."""
+    from vaspen.core.cell_geometry import molecule_box
 
-    The new cell is diagonal with each side length = bounding-box extent
-    along that axis + 2*padding; atoms are shifted so the bounding-box
-    center coincides with the cell center (guaranteeing exactly ``padding``
-    of vacuum on every face); pbc is set to (True, True, True). The input
-    Atoms object is not modified.
-
-    Args:
-        atoms: Molecule-like structure (any cell/pbc; only positions are used).
-        padding: Vacuum padding on each side of the bounding box, in Angstrom.
-
-    Returns:
-        New Atoms with the padded cell, centered, pbc=(True, True, True).
-
-    Raises:
-        ValueError: If atoms is empty or padding is not a positive number.
-    """
-    if len(atoms) == 0:
-        raise ValueError("Cannot wrap an empty structure.")
-    if not np.isfinite(padding) or padding <= 0:
-        raise ValueError(f"Padding must be a positive number, got {padding}.")
-
-    positions = np.asarray(atoms.get_positions(), dtype=float)
-    low = positions.min(axis=0)
-    high = positions.max(axis=0)
-    side_lengths = (high - low) + 2.0 * float(padding)
-
-    wrapped = atoms.copy()
-    wrapped.set_cell(np.diag(side_lengths))
-    wrapped.set_pbc(True)
-    # Shift so the bounding-box center coincides with the cell center.
-    wrapped.translate(side_lengths / 2.0 - (low + high) / 2.0)
-    return wrapped
-
+    return molecule_box(atoms, padding, cubic=cubic, lengths=lengths)
 
 def _compute_bonds(atoms: Atoms) -> list[Bond]:
     """Auto-connectivity for an Atoms object (empty-safe)."""
@@ -108,6 +77,7 @@ class _Snapshot:
     dirty: bool
     selected_indices: frozenset[int]
     selected_bonds: frozenset[int]
+    bulk_reference: Atoms | None
 
 
 class StructureModel(QObject):
@@ -140,6 +110,7 @@ class StructureModel(QObject):
         super().__init__(parent)
         self._atoms: Atoms = atoms if atoms is not None else Atoms()
         self._filepath: str | None = None
+        self._bulk_reference: Atoms | None = None
         self._imported_id = ""
         self._selected_indices: set[int] = set()
         self._selected_bonds: set[int] = set()  # bond list indices
@@ -260,6 +231,8 @@ class StructureModel(QObject):
         # destination. Ctrl+S should prompt for a new file.
         self._filepath = str(Path(filepath)) if filepath is not None else None
         self._imported_id = imported_id
+        from vaspen.core.examples import example_parent
+        self._bulk_reference = example_parent(filepath, atoms)
         self._dirty = bool(imported_id and filepath is None)
         self._selected_indices = set()
         self._reset_derived_state()
@@ -716,6 +689,7 @@ class StructureModel(QObject):
         new_atoms: Atoms,
         fixed_flags: np.ndarray | None = None,
         magmoms: np.ndarray | None = None,
+        *, bulk_reference: Atoms | None = None,
     ) -> None:
         """Replace the entire structure with a new Atoms object.
 
@@ -749,6 +723,7 @@ class StructureModel(QObject):
                 )
         self._push_undo()
         self._atoms = new_atoms
+        self.set_bulk_reference(bulk_reference)
         if self._atoms.constraints:
             self._atoms.set_constraint([])
         self._fixed = (flags.copy()
@@ -824,6 +799,7 @@ class StructureModel(QObject):
             self._dirty,
             frozenset(self._selected_indices),
             frozenset(self._selected_bonds),
+            self._bulk_reference,
         )
 
     def _push_undo(self) -> None:
@@ -866,6 +842,7 @@ class StructureModel(QObject):
         restored state are dropped silently).
         """
         self._atoms = snapshot.atoms
+        self._bulk_reference = snapshot.bulk_reference
         # The snapshot's atoms carry the pre-edit occupancy info (ASE
         # copy preserves info + arrays) — recompute the cache so undoing
         # an edit restores the composition display too.
@@ -939,35 +916,50 @@ class StructureModel(QObject):
         self._recompute_if_auto()
         self.structure_modified.emit()
 
-    def make_periodic(self, padding: float) -> None:
-        """Wrap the structure into a padded periodic cell (vacuum box).
+    def make_periodic(self, padding: float, *, cubic=False, lengths=None) -> None:
+        """Box a molecule in one undo step without renumbering its sites."""
+        if self._atoms.pbc.any():
+            raise ValueError("Use image wrapping or re-box the film to preserve its lattice.")
+        self.apply_cell_geometry(wrap_in_padded_cell(
+            self._atoms, padding, cubic=cubic, lengths=lengths))
 
-        Undoable: pushes the current state onto the undo stack and emits
-        structure_modified. Atom indices (and thus the selection) are
-        preserved; the filepath is NOT changed. Intended for molecule-like
-        structures; do not call on slabs (pbc partially True) — it rebuilds
-        the cell from the atom bounding box.
+    def wrap_into_cell(self) -> int:
+        """Map sites to equivalent periodic images, keeping all site metadata."""
+        from vaspen.core.cell_geometry import wrap_positions
 
-        Allowed with frozen atoms (movement-guard exemption): the shift
-        is a uniform whole-structure translation (relative geometry and
-        fixed flags unchanged), and it is the required path to export a
-        molecule with frozen atoms to POSCAR.
+        result = wrap_positions(self._atoms)
+        shifted = int(np.count_nonzero(np.any(result.positions != self._atoms.positions, axis=1)))
+        if shifted:
+            self.apply_cell_geometry(result)
+        return shifted
 
-        Args:
-            padding: Vacuum padding on each side of the bounding box, in Angstrom.
+    def apply_cell_geometry(self, result: Atoms) -> None:
+        """Update only lattice, positions and periodicity for a one-to-one edit.
 
-        Raises:
-            ValueError: If the structure is empty or padding is not positive.
+        Rigid translations and periodic images preserve atom identities, manual
+        bonds, selection, constraints, initial moments and mixed-site metadata.
         """
-        if len(self._atoms) == 0:
-            raise ValueError("Cannot wrap an empty structure.")
-        if not np.isfinite(padding) or padding <= 0:
-            raise ValueError(f"Padding must be a positive number, got {padding}.")
+        if (not np.array_equal(result.numbers, self._atoms.numbers)
+                or not np.isfinite(result.positions).all()
+                or not np.isfinite(result.cell.array).all()):
+            raise ValueError("A cell edit requires matching sites and finite geometry.")
+        edited = self._atoms.copy()
+        edited.set_cell(result.cell, scale_atoms=False)
+        edited.set_pbc(result.pbc)
+        edited.positions[:] = result.positions
         self._push_undo()
-        self._atoms = wrap_in_padded_cell(self._atoms, float(padding))
+        self._atoms = edited
         self._dirty = True
         self._recompute_if_auto()
         self.structure_modified.emit()
+
+    @property
+    def bulk_reference(self) -> Atoms | None:
+        """Read-only by copy. Parent cells stay in memory and out of exports."""
+        return self._bulk_reference.copy() if self._bulk_reference is not None else None
+
+    def set_bulk_reference(self, source: Atoms | None) -> None:
+        self._bulk_reference = source.copy() if source is not None else None
 
     def set_positions(self, positions: np.ndarray) -> None:
         """Set Cartesian positions (N×3)."""

@@ -1513,11 +1513,11 @@ def test_rebox_dialog_remembers_vacuum(qtbot):
 
 def test_surface_dialog_bulk_hint(qtbot, srtio3):
     """The cleave dialog states it is for bulk structures and points to
-    Tools → Re-box Slab for vacuum-carrying inputs."""
+    Structure → Re-box Slab for vacuum-carrying inputs."""
     model = StructureModel(srtio3)
     dlg = SurfaceDialog(model, _FakeViewport())
     qtbot.addWidget(dlg)
-    assert "BULK" in dlg._preview_hint.text()
+    assert "bulk crystal" in dlg._preview_hint.text()
     assert "Re-box Slab" in dlg._preview_hint.text()
 
 
