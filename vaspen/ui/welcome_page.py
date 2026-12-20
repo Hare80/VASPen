@@ -49,6 +49,8 @@ class WelcomePage(QWidget):
     browse_project_requested = Signal()  # project directory dialog
     open_project_requested = Signal(str)  # project root (recent list)
     new_run_requested = Signal()
+    examples_requested = Signal()
+    materials_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -81,6 +83,14 @@ class WelcomePage(QWidget):
         self._tagline = QLabel()
         self._tagline.setWordWrap(True)
         quick.addWidget(self._tagline, 1)
+        self._examples = QPushButton()
+        self._examples.clicked.connect(self.examples_requested)
+        bind_icon(self._examples, "examples", "accent")
+        quick.addWidget(self._examples)
+        self._mp = QPushButton("Materials Project")
+        self._mp.clicked.connect(self.materials_requested)
+        bind_icon(self._mp, "database", "accent")
+        quick.addWidget(self._mp)
         self._new_run = QPushButton()
         self._new_run.setObjectName("runLocal")
         bind_icon(self._new_run, "task", "inverse")
@@ -260,6 +270,7 @@ class WelcomePage(QWidget):
         self._tagline.setText(self.tr(
             "Choose a structure to export input files or start a local calculation."))
         self._new_run.setText(self.tr("New Calculation…"))
+        self._examples.setText(self.tr("Examples"))
         self._recent_projects_label.setText(self.tr("Recent Projects"))
         self._no_projects_label.setText(self.tr("(No recent projects)"))
         self._new_project_btn.setText(self.tr("New Project..."))

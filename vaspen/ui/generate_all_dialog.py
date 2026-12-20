@@ -978,6 +978,16 @@ class GenerateAllDialog(QDialog):
         """The Calculate menu shortcuts reuse this dialog and its unsaved edits."""
         self._tabs.setCurrentIndex(self.FILES.index(name))
 
+    def prepare_neb_example(self, final: Path) -> None:
+        """Reuse the normal endpoint loader, leaving the export folder untouched."""
+        previous = self._config.last_directory
+        self._task_combo.setCurrentIndex(TASKS.index("neb"))
+        self.select_input("POSCAR")
+        try:
+            self._poscar_panel._load_endpoint_file(str(final), final=True)
+        finally:
+            self._config.last_directory = previous
+
     def _update_tab_action(self) -> None:
         name = self.FILES[self._tabs.currentIndex()]
         self._single_btn.setText(self.tr("Save {}…").format(name))
@@ -1082,7 +1092,12 @@ class GenerateAllDialog(QDialog):
 
     def _export(self, folder: Path, files: dict[str, str], *, single=False) -> bool:
         """Protect live inputs, confirm replacements and stage the whole set."""
+        from vaspen.core.examples import examples_dir
         try:
+            if folder.resolve().is_relative_to(examples_dir().resolve()):
+                QMessageBox.warning(self, self.tr("Generation Failed"),
+                                    self.tr("Choose a folder outside the bundled examples."))
+                return False
             # The native single-file save dialog already confirms replacements.
             existing = [name for name in files if (folder / name).exists()]
             if existing and not single:
@@ -1313,9 +1328,11 @@ class GenerateAllDialog(QDialog):
             if "POTCAR" in files:
                 params["potcar_variants"] = self._potcar_panel.selected_variants()
             name = self._run_name_edit.text().strip() or self._auto_run_name(task)
-            entry = project.add_run(name, task, params,
-                                    structure_id=structure_id,
-                                    structure_digest=digest, via="gui", inputs=files)
+            entry = project.add_run(
+                name, task, params, structure_id=structure_id,
+                structure_digest=digest, via="gui", inputs=files,
+                materials_project_id=("" if self._poscar_panel.neb_mode else
+                                      self._structure_model.imported_id))
         except (OSError, ValueError) as e:
             QMessageBox.critical(self, self.tr("Generation Failed"), str(e))
             return None
@@ -1325,6 +1342,8 @@ class GenerateAllDialog(QDialog):
         """Default run name: <task>-<structure stem or formula>."""
         model = self._structure_model
         source = model.filepath if model is not None else None
+        if model is not None and model.imported_id and not source:
+            source = model.imported_id
         if self._poscar_panel.neb_mode:
             source = self._poscar_panel.initial_source_path()
         stem = Path(source).stem if source else ""

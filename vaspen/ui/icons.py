@@ -13,6 +13,10 @@ from vaspen.utils import theme
 
 # All line work fits a 24-unit box, with round ends and at least a one-unit gutter.
 _PATHS = {
+    "database": "M3 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0 M3 6v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0",
+    "examples": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    "search": "M10 3a7 7 0 1 0 .01 0 M15 15l6 6",
+    "external": "M13 4h7v7 M20 4L10 14 M10 5H4v15h15v-6",
     "new": "M5 3h9l5 5v13H5z M14 3v6h5 M9 15h6 M12 12v6",
     "open": "M3 17V5h7l2 3h8v3 M3 20l3-9h16l-3 9z",
     "save": "M4 3h13l4 4v14H3V3z M8 3v6h8V3 M8 21v-7h8v7",

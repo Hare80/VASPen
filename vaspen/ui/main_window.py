@@ -51,6 +51,7 @@ from vaspen.ui.single_instance import SingleInstanceServer
 from vaspen.ui.generate_all_dialog import GenerateAllDialog
 from vaspen.ui.icons import bind_icon, refresh_icons
 from vaspen.ui.job_panel import JobPanel, elapsed_text
+from vaspen.ui.library_actions import LibraryActions
 from vaspen.ui.local_run_dialog import LocalRunDialog
 from vaspen.ui.menu_button import MenuButton
 from vaspen.ui.project_panel import ProjectPanel
@@ -122,6 +123,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
 
         # Build UI
+        self._library = LibraryActions(self)
         self._create_actions()
         self._create_menu_bar()
         self._create_toolbar()
@@ -426,6 +428,8 @@ class MainWindow(QMainWindow):
         self._menu_file = mb.addMenu(self.tr("&File"))
         self._menu_file.addAction(self.act_new)
         self._menu_file.addAction(self.act_open)
+        self._menu_file.addAction(self._library.examples)
+        self._menu_file.addAction(self._library.materials)
         self._menu_file.addSeparator()
         self._menu_file.addAction(self.act_new_project)
         self._menu_file.addAction(self.act_open_project)
@@ -542,6 +546,9 @@ class MainWindow(QMainWindow):
         self._toolbar.addAction(self.act_new)
         self._toolbar.addAction(self.act_open)
         self._toolbar.addAction(self.act_save)
+        for action in (self._library.examples, self._library.materials):
+            self._toolbar.addAction(action)
+            self._toolbar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonIconOnly)
         self._toolbar.addSeparator()
         self._toolbar.addAction(self.act_gen_all)
         self._toolbar.widgetForAction(self.act_gen_all).setObjectName("newCalculation")
@@ -944,6 +951,8 @@ class MainWindow(QMainWindow):
         self._welcome_page.browse_requested.connect(self._on_open)
         self._welcome_page.new_project_requested.connect(self._on_new_project)
         self._welcome_page.new_run_requested.connect(self._on_generate_all)
+        self._welcome_page.examples_requested.connect(self._library.open_examples)
+        self._welcome_page.materials_requested.connect(self._library.open_materials)
         self._welcome_page.browse_project_requested.connect(
             self._on_open_project)
         self._welcome_page.open_project_requested.connect(
@@ -1046,7 +1055,7 @@ class MainWindow(QMainWindow):
         directory = QFileDialog.getExistingDirectory(
             self, self.tr("New Project — Choose Folder"),
             self._config.last_directory)
-        if not directory:
+        if not directory or not self._can_save_structure(directory):
             return
         name, ok = QInputDialog.getText(
             self, self.tr("New Project"), self.tr("Project name:"),
@@ -1055,7 +1064,7 @@ class MainWindow(QMainWindow):
             return
         try:
             project = Project.create(directory, name.strip())
-        except ValueError as e:
+        except (OSError, ValueError) as e:
             QMessageBox.critical(self, self.tr("New Project"), str(e))
             return
         self._adopt_project(project)
@@ -1073,8 +1082,10 @@ class MainWindow(QMainWindow):
     def _open_project_path(self, directory: str) -> None:
         try:
             project = Project.load(directory)
-        except ValueError as e:
-            if MANIFEST_NAME in str(e):
+        except (OSError, ValueError) as e:
+            if MANIFEST_NAME in str(e) and not (Path(directory) / MANIFEST_NAME).exists():
+                if not self._can_save_structure(directory):
+                    return
                 reply = QMessageBox.question(
                     self, self.tr("Open Project"),
                     self.tr(
@@ -1089,7 +1100,7 @@ class MainWindow(QMainWindow):
                     return
                 try:
                     project = Project.create(directory, name.strip())
-                except ValueError as e2:
+                except (OSError, ValueError) as e2:
                     QMessageBox.critical(
                         self, self.tr("Open Project"), str(e2))
                     return
@@ -1417,7 +1428,8 @@ class MainWindow(QMainWindow):
             atoms = FileIO.read(filepath)
             self._structure.load_atoms(atoms, filepath)  # emits structure_loaded once
             self._config.add_recent_file(filepath)
-            self._config.last_directory = str(Path(filepath).parent)
+            if not self._library.is_example(filepath):
+                self._config.last_directory = str(Path(filepath).parent)
             self._update_recent_ui()
             self._set_status(self.tr("Loaded: {}").format(filepath))
             logger.info("Opened file: %s", filepath)
@@ -1509,6 +1521,10 @@ class MainWindow(QMainWindow):
         return confirm_disorder_loss(self, operation)
 
     def _can_save_structure(self, path: str) -> bool:
+        if self._library.is_example(path):
+            QMessageBox.warning(self, self.tr("Example files"),
+                                self.tr("Choose a folder outside the bundled examples."))
+            return False
         active = active_run_for(Path(path), self._project, self._job_manager.jobs())
         if active:
             QMessageBox.warning(
@@ -1519,7 +1535,7 @@ class MainWindow(QMainWindow):
     def _on_save(self) -> None:
         """Save the current structure."""
         fp = self._structure.filepath
-        if fp:
+        if fp and not self._library.is_example(fp):
             try:
                 if not self._ensure_periodic_for(resolve_format(fp) or ""):
                     return
@@ -1545,6 +1561,8 @@ class MainWindow(QMainWindow):
         fp = self._structure.filepath
         if fp:
             stem = Path(fp).stem
+        elif self._structure.imported_id:
+            stem = self._structure.imported_id
         else:
             stem = _sanitize_filename(self._structure.chemical_formula)
         return stem + ".cif"
@@ -2128,6 +2146,7 @@ class MainWindow(QMainWindow):
     def _retranslate_ui(self) -> None:
         """Re-apply every translatable text (called on LanguageChange)."""
         self.setWindowTitle(self.tr("VASPen"))
+        self._library.retranslate()
 
         # Actions
         self.act_new.setText(self.tr("&New Structure..."))

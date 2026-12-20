@@ -873,6 +873,14 @@ Continue?</source><translation>此结构含有部分占据(无序)。
             <source>Run {} is active. Choose another folder.</source>
             <translation>任务 {} 正在运行，请选择其他目录。</translation>
         </message>
+        <message>
+            <source>Choose a folder outside the bundled examples.</source>
+            <translation>请在示例库之外选择保存位置，以保留示例原件。</translation>
+        </message>
+        <message>
+            <source>Example files</source>
+            <translation>示例文件</translation>
+        </message>
     </context>
     <context>
         <name>Viewport3D</name>
@@ -1516,6 +1524,10 @@ Files: {}</source>
         <message>
             <source>{}  ·  {} atoms</source>
             <translation>{}  ·  {} 个原子</translation>
+        </message>
+        <message>
+            <source>Choose a folder outside the bundled examples.</source>
+            <translation>请在内置示例目录之外选择保存位置。</translation>
         </message>
     </context>
     <context>
@@ -2685,6 +2697,10 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
             <source>New Calculation…</source>
             <translation>新建任务…</translation>
         </message>
+        <message>
+            <source>Examples</source>
+            <translation>示例库</translation>
+        </message>
     </context>
     <context>
         <name>ProjectPanel</name>
@@ -3179,6 +3195,530 @@ For BULK structures, use Calculate → Cleave Surface.</source><translation>适�
         <message>
             <source>Structure modeling and VASP calculations</source>
             <translation>晶体结构建模与 VASP 计算</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibraryActions</name>
+        <message>
+            <source>Browse offline structures and NEB examples</source>
+            <translation>浏览内置的结构与 NEB 示例</translation>
+        </message>
+        <message>
+            <source>Choose a folder for {}.cif</source>
+            <translation>请选择保存 {}.cif 的文件夹</translation>
+        </message>
+        <message>
+            <source>Could not save or open the structure. Check the destination.</source>
+            <translation>无法保存或打开结构，请检查目标目录。</translation>
+        </message>
+        <message>
+            <source>Example Library…</source>
+            <translation>示例库…</translation>
+        </message>
+        <message>
+            <source>Imported from Materials Project · {}</source>
+            <translation>已从 Materials Project 导入 · {}</translation>
+        </message>
+        <message>
+            <source>Opened example · {}</source>
+            <translation>已打开示例 · {}</translation>
+        </message>
+        <message>
+            <source>Opening this structure will discard unsaved edits and close the current preview. Continue?</source>
+            <translation>打开此结构会放弃未保存的修改，并关闭当前预览。继续吗？</translation>
+        </message>
+        <message>
+            <source>Replace current structure?</source>
+            <translation>替换当前结构？</translation>
+        </message>
+        <message>
+            <source>Replace file?</source>
+            <translation>替换文件？</translation>
+        </message>
+        <message>
+            <source>Search Materials Project by formula or material ID</source>
+            <translation>按化学式或材料编号搜索 Materials Project</translation>
+        </message>
+        <message>
+            <source>This example could not be opened.</source>
+            <translation>无法打开这个示例，请检查示例文件。</translation>
+        </message>
+        <message>
+            <source>{} already exists. Replace it?</source>
+            <translation>{} 已存在，要替换吗？</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExamplesDialog</name>
+        <message>
+            <source>Bulk crystals</source>
+            <translation>块体晶体</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Cannot read this example. Check the installation.</source>
+            <translation>无法读取示例，请检查安装目录。</translation>
+        </message>
+        <message>
+            <source>Disorder and large cells</source>
+            <translation>无序结构与大晶胞</translation>
+        </message>
+        <message>
+            <source>Example</source>
+            <translation>内置示例</translation>
+        </message>
+        <message>
+            <source>Example Library</source>
+            <translation>示例库</translation>
+        </message>
+        <message>
+            <source>Filter by name, formula or file</source>
+            <translation>搜索名称、化学式或文件名</translation>
+        </message>
+        <message>
+            <source>Final</source>
+            <translation>末态</translation>
+        </message>
+        <message>
+            <source>Getting started</source>
+            <translation>快速入门</translation>
+        </message>
+        <message>
+            <source>Initial</source>
+            <translation>初态</translation>
+        </message>
+        <message>
+            <source>Molecules</source>
+            <translation>分子</translation>
+        </message>
+        <message>
+            <source>NEB paths</source>
+            <translation>NEB 路径</translation>
+        </message>
+        <message>
+            <source>No matching examples.</source>
+            <translation>没有匹配的示例，请尝试其他关键词。</translation>
+        </message>
+        <message>
+            <source>Open Example</source>
+            <translation>打开示例</translation>
+        </message>
+        <message>
+            <source>Prepare NEB…</source>
+            <translation>准备 NEB…</translation>
+        </message>
+        <message>
+            <source>Preview only. The current workspace stays unchanged until you open a structure.</source>
+            <translation>这里只显示预览。点击“打开示例”后才会载入工作区。</translation>
+        </message>
+        <message>
+            <source>Reading example…</source>
+            <translation>正在读取示例…</translation>
+        </message>
+        <message>
+            <source>Surfaces and sheets</source>
+            <translation>表面与二维材料</translation>
+        </message>
+        <message>
+            <source>The bundled examples are missing or incomplete.</source>
+            <translation>未找到完整的示例库，请检查 examples 文件夹。</translation>
+        </message>
+        <message>
+            <source>{} examples · available offline</source>
+            <translation>{} 个示例 · 离线可用</translation>
+        </message>
+        <message>
+            <source>1 example · available offline</source>
+            <translation>1 个示例 · 离线可用</translation>
+        </message>
+    </context>
+    <context>
+        <name>StructurePreview</name>
+        <message>
+            <source>Cell density</source>
+            <translation>晶胞密度</translation>
+        </message>
+        <message>
+            <source>Crystal system</source>
+            <translation>晶系</translation>
+        </message>
+        <message>
+            <source>Cubic</source>
+            <translation>立方晶系</translation>
+        </message>
+        <message>
+            <source>Drag to rotate · wheel to zoom · right-drag to pan</source>
+            <translation>拖动旋转 · 滚轮缩放 · 右键拖动平移</translation>
+        </message>
+        <message>
+            <source>Fit and reset view</source>
+            <translation>重置并适应视图</translation>
+        </message>
+        <message>
+            <source>Hexagonal</source>
+            <translation>六方晶系</translation>
+        </message>
+        <message>
+            <source>Lattice</source>
+            <translation>晶格参数</translation>
+        </message>
+        <message>
+            <source>Local group</source>
+            <translation>空间群（本地）</translation>
+        </message>
+        <message>
+            <source>Local spglib calculation · tolerance 0.01 Å</source>
+            <translation>本地使用 spglib 计算，容差 0.01 Å</translation>
+        </message>
+        <message>
+            <source>MP properties</source>
+            <translation>MP 计算性质</translation>
+        </message>
+        <message>
+            <source>Mixed sites</source>
+            <translation>部分占位</translation>
+        </message>
+        <message>
+            <source>Molecule</source>
+            <translation>孤立分子</translation>
+        </message>
+        <message>
+            <source>Monoclinic</source>
+            <translation>单斜晶系</translation>
+        </message>
+        <message>
+            <source>Occupancy</source>
+            <translation>占位</translation>
+        </message>
+        <message>
+            <source>Orthorhombic</source>
+            <translation>正交晶系</translation>
+        </message>
+        <message>
+            <source>Periodicity</source>
+            <translation>周期性</translation>
+        </message>
+        <message>
+            <source>Repeat periodic directions for display only. Imports keep the original cell.</source>
+            <translation>仅在预览中沿周期方向重复。导入时保留原始晶胞。</translation>
+        </message>
+        <message>
+            <source>Reported by MP</source>
+            <translation>由 MP 提供</translation>
+        </message>
+        <message>
+            <source>Show unit cell</source>
+            <translation>显示晶胞</translation>
+        </message>
+        <message>
+            <source>Sites</source>
+            <translation>位点数</translation>
+        </message>
+        <message>
+            <source>Space group</source>
+            <translation>空间群</translation>
+        </message>
+        <message>
+            <source>Structure</source>
+            <translation>结构信息</translation>
+        </message>
+        <message>
+            <source>Tetragonal</source>
+            <translation>四方晶系</translation>
+        </message>
+        <message>
+            <source>Triclinic</source>
+            <translation>三斜晶系</translation>
+        </message>
+        <message>
+            <source>Trigonal</source>
+            <translation>三方晶系</translation>
+        </message>
+        <message>
+            <source>View {}</source>
+            <translation>显示 {}</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>体积</translation>
+        </message>
+    </context>
+    <context>
+        <name>MaterialsProjectDialog</name>
+        <message>
+            <source> · direct</source>
+            <translation> · 直接</translation>
+        </message>
+        <message>
+            <source> · element</source>
+            <translation> · 单质</translation>
+        </message>
+        <message>
+            <source> · indirect</source>
+            <translation> · 间接</translation>
+        </message>
+        <message>
+            <source>Band gap</source>
+            <translation>带隙</translation>
+        </message>
+        <message>
+            <source>Cancel search</source>
+            <translation>取消搜索</translation>
+        </message>
+        <message>
+            <source>Cannot reach MP. Check the network or proxy, then retry.</source>
+            <translation>无法连接 MP。请检查网络或代理后重试。</translation>
+        </message>
+        <message>
+            <source>Check the 32-character API key.</source>
+            <translation>请检查 32 位 API 密钥。</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Contacting Materials Project…</source>
+            <translation>正在连接 Materials Project…</translation>
+        </message>
+        <message>
+            <source>Enter a formula or MP ID, e.g. TiO2 or mp-149</source>
+            <translation>输入化学式或 MP 编号，例如 TiO2 或 mp-149</translation>
+        </message>
+        <message>
+            <source>Extra properties such as the band gap need a personal API key.</source>
+            <translation>带隙等附加性质需使用个人 API 密钥。</translation>
+        </message>
+        <message>
+            <source>Formula</source>
+            <translation>化学式</translation>
+        </message>
+        <message>
+            <source>Get a key on the MP dashboard</source>
+            <translation>在 MP 个人主页获取密钥</translation>
+        </message>
+        <message>
+            <source>Import Structure</source>
+            <translation>导入结构</translation>
+        </message>
+        <message>
+            <source>Looking up structures…</source>
+            <translation>正在查询结构…</translation>
+        </message>
+        <message>
+            <source>MP Summary · private key</source>
+            <translation>MP Summary · 个人密钥</translation>
+        </message>
+        <message>
+            <source>MP did not find this material.</source>
+            <translation>MP 未找到该材料。</translation>
+        </message>
+        <message>
+            <source>MP did not return usable data. Please retry.</source>
+            <translation>MP 未返回可用数据，请稍后重试。</translation>
+        </message>
+        <message>
+            <source>Magnetic order</source>
+            <translation>磁序</translation>
+        </message>
+        <message>
+            <source>Metal</source>
+            <translation>金属</translation>
+        </message>
+        <message>
+            <source>Method</source>
+            <translation>计算方法</translation>
+        </message>
+        <message>
+            <source>Missing, invalid or disordered structures cannot be imported.</source>
+            <translation>结构数据缺失、无效或存在混合占位，无法直接导入。</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>下一页</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>否</translation>
+        </message>
+        <message>
+            <source>No matching structures.</source>
+            <translation>未找到匹配的结构。</translation>
+        </message>
+        <message>
+            <source>Optional API key for extra properties. Kept only while this window is open.</source>
+            <translation>可选密钥用于查询额外性质。手动输入的密钥仅在本窗口打开期间使用。</translation>
+        </message>
+        <message>
+            <source>Preparing preview…</source>
+            <translation>正在准备预览…</translation>
+        </message>
+        <message>
+            <source>Preview only. Import keeps the original cell.</source>
+            <translation>当前为预览，导入时保留原始晶胞。</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>上一页</translation>
+        </message>
+        <message>
+            <source>Public access was denied by the service.</source>
+            <translation>服务暂不允许公开访问。</translation>
+        </message>
+        <message>
+            <source>Public · OPTIMADE</source>
+            <translation>免密访问 · OPTIMADE</translation>
+        </message>
+        <message>
+            <source>Ready to search MP Summary.</source>
+            <translation>已准备好查询 MP Summary。</translation>
+        </message>
+        <message>
+            <source>Request limit reached. Wait before trying again.</source>
+            <translation>访问过于频繁，请稍后重试。</translation>
+        </message>
+        <message>
+            <source>Response too large. Search for one MP ID.</source>
+            <translation>数据量过大，请按单个 MP 编号查询。</translation>
+        </message>
+        <message>
+            <source>Save CIF and Open…</source>
+            <translation>保存 CIF 并打开…</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>搜索</translation>
+        </message>
+        <message>
+            <source>Search by formula to compare structures, or enter an MP ID to view one material.</source>
+            <translation>输入化学式比较不同晶体结构，或输入 MP 编号查看指定材料。</translation>
+        </message>
+        <message>
+            <source>Search cancelled.</source>
+            <translation>已取消搜索。</translation>
+        </message>
+        <message>
+            <source>Secure connection failed. Check the network and certificate settings.</source>
+            <translation>安全连接失败，请检查网络和证书设置。</translation>
+        </message>
+        <message>
+            <source>Sites</source>
+            <translation>位点数</translation>
+        </message>
+        <message>
+            <source>Stable</source>
+            <translation>稳定</translation>
+        </message>
+        <message>
+            <source>The MP API key was rejected. Check it or switch to public access.</source>
+            <translation>MP 未接受这份密钥。请检查密钥，或切换到免密访问。</translation>
+        </message>
+        <message>
+            <source>The request timed out. Try again.</source>
+            <translation>请求超时，请重试。</translation>
+        </message>
+        <message>
+            <source>This structure cannot be previewed.</source>
+            <translation>无法预览该结构。</translation>
+        </message>
+        <message>
+            <source>Try</source>
+            <translation>试一试</translation>
+        </message>
+        <message>
+            <source>Try a reduced formula or a different MP ID.</source>
+            <translation>请试用最简化学式或其他 MP 编号。</translation>
+        </message>
+        <message>
+            <source>Use API key…</source>
+            <translation>使用 API 密钥…</translation>
+        </message>
+        <message>
+            <source>Use a formula such as Fe2O3 or an ID such as mp-149.</source>
+            <translation>请输入有效化学式（如 Fe2O3）或编号（如 mp-149）。</translation>
+        </message>
+        <message>
+            <source>Use public access</source>
+            <translation>切换到免密访问</translation>
+        </message>
+        <message>
+            <source>View on MP</source>
+            <translation>查看 MP 原页</translation>
+        </message>
+        <message>
+            <source>Yes</source>
+            <translation>是</translation>
+        </message>
+        <message>
+            <source>{} unsupported records skipped.</source>
+            <translation>已跳过 {} 条不受支持的记录。</translation>
+        </message>
+        <message>
+            <source>{}-element compound</source>
+            <translation>{} 元化合物</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Energy above hull</source>
+            <translation>凸包上方能量</translation>
+        </message>
+        <message>
+            <source>Energy above hull in eV/atom. Public results use the GGA/GGA+U/r²SCAN reference only.</source>
+            <translation>每原子高于凸包的能量（eV/原子）。免密模式只比较 GGA/GGA+U/r²SCAN 混合基准。</translation>
+        </message>
+        <message>
+            <source>Formation energy</source>
+            <translation>形成能</translation>
+        </message>
+        <message>
+            <source>Sort this page by energy above hull</source>
+            <translation>本页按凸包上方能量升序排列</translation>
+        </message>
+        <message>
+            <source>Thermodynamics · eV/atom</source>
+            <translation>热力学性质 · eV/原子</translation>
+        </message>
+        <message>
+            <source>Use key</source>
+            <translation>启用密钥</translation>
+        </message>
+        <message>
+            <source>Find a crystal structure</source>
+            <translation>查找晶体结构</translation>
+        </message>
+        <message>
+            <source>Lithium iron phosphate · LiFePO₄</source>
+            <translation>磷酸铁锂 · LiFePO₄</translation>
+        </message>
+        <message>
+            <source>Local structures are never uploaded.</source>
+            <translation>本地结构不会上传。</translation>
+        </message>
+        <message>
+            <source>Retry search</source>
+            <translation>重试搜索</translation>
+        </message>
+        <message>
+            <source>Search sends your formula or MP ID. Local structures stay on this device.</source>
+            <translation>搜索时会发送化学式或 MP 编号，本地结构不会上传。</translation>
+        </message>
+        <message>
+            <source>Search unsuccessful</source>
+            <translation>搜索未成功</translation>
+        </message>
+        <message>
+            <source>Silicon · mp-149</source>
+            <translation>硅 · mp-149</translation>
+        </message>
+        <message>
+            <source>Titanium dioxide · TiO₂</source>
+            <translation>二氧化钛 · TiO₂</translation>
         </message>
     </context>
 </TS>

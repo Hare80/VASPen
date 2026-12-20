@@ -148,6 +148,22 @@ QTableView, QTreeWidget, QListWidget {
 QTreeWidget::item { padding: 3px 2px; }
 QTableView#atomTable QHeaderView::section { padding: 5px 3px; }
 QTreeWidget#localJobs::item { padding: 6px 5px; }
+QTreeWidget#exampleTree::item { padding: 6px 4px; }
+QFrame#libraryCard, QLabel#libraryPlaceholder {
+    background: #ffffff;
+    border: 1px solid #d4dfed;
+    border-radius: 8px;
+}
+QLabel#libraryPlaceholder {
+    padding: 22px;
+    color: #52677f;
+}
+QLabel[role="badge"] {
+    background: #e7f1fe;
+    color: #1154a2;
+    padding: 4px 9px;
+    border-radius: 5px;
+}
 QListWidget::item { padding: 3px 5px; }
 QTreeWidget::item:hover, QListWidget::item:hover { background: #e9f1fb; }
 QTableView::item:selected, QTreeWidget::item:selected, QListWidget::item:selected {

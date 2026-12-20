@@ -913,6 +913,14 @@ Continue?</translation>
       <source>Run {} is active. Choose another folder.</source>
       <translation>Run {} is active. Choose another folder.</translation>
     </message>
+    <message>
+      <source>Choose a folder outside the bundled examples.</source>
+      <translation>Choose a folder outside the bundled examples.</translation>
+    </message>
+    <message>
+      <source>Example files</source>
+      <translation>Example files</translation>
+    </message>
   </context>
   <context>
     <name>Viewport3D</name>
@@ -1565,6 +1573,10 @@ Files: {}</translation>
     <message>
       <source>{}  ·  {} atoms</source>
       <translation>{}  ·  {} atoms</translation>
+    </message>
+    <message>
+      <source>Choose a folder outside the bundled examples.</source>
+      <translation>Choose a folder outside the bundled examples.</translation>
     </message>
   </context>
   <context>
@@ -2798,6 +2810,10 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
       <source>New Calculation…</source>
       <translation>New Calculation…</translation>
     </message>
+    <message>
+      <source>Examples</source>
+      <translation>Examples</translation>
+    </message>
   </context>
   <context>
     <name>ProjectPanel</name>
@@ -3291,6 +3307,530 @@ For BULK structures, use Calculate → Cleave Surface.</translation>
     <message>
       <source>Structure modeling and VASP calculations</source>
       <translation>Structure modeling and VASP calculations</translation>
+    </message>
+  </context>
+  <context>
+    <name>LibraryActions</name>
+    <message>
+      <source>Browse offline structures and NEB examples</source>
+      <translation>Browse offline structures and NEB examples</translation>
+    </message>
+    <message>
+      <source>Choose a folder for {}.cif</source>
+      <translation>Choose a folder for {}.cif</translation>
+    </message>
+    <message>
+      <source>Could not save or open the structure. Check the destination.</source>
+      <translation>Could not save or open the structure. Check the destination.</translation>
+    </message>
+    <message>
+      <source>Example Library…</source>
+      <translation>Example Library…</translation>
+    </message>
+    <message>
+      <source>Imported from Materials Project · {}</source>
+      <translation>Imported from Materials Project · {}</translation>
+    </message>
+    <message>
+      <source>Opened example · {}</source>
+      <translation>Opened example · {}</translation>
+    </message>
+    <message>
+      <source>Opening this structure will discard unsaved edits and close the current preview. Continue?</source>
+      <translation>Opening this structure will discard unsaved edits and close the current preview. Continue?</translation>
+    </message>
+    <message>
+      <source>Replace current structure?</source>
+      <translation>Replace current structure?</translation>
+    </message>
+    <message>
+      <source>Replace file?</source>
+      <translation>Replace file?</translation>
+    </message>
+    <message>
+      <source>Search Materials Project by formula or material ID</source>
+      <translation>Search Materials Project by formula or material ID</translation>
+    </message>
+    <message>
+      <source>This example could not be opened.</source>
+      <translation>This example could not be opened.</translation>
+    </message>
+    <message>
+      <source>{} already exists. Replace it?</source>
+      <translation>{} already exists. Replace it?</translation>
+    </message>
+  </context>
+  <context>
+    <name>ExamplesDialog</name>
+    <message>
+      <source>Bulk crystals</source>
+      <translation>Bulk crystals</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
+    </message>
+    <message>
+      <source>Cannot read this example. Check the installation.</source>
+      <translation>Cannot read this example. Check the installation.</translation>
+    </message>
+    <message>
+      <source>Disorder and large cells</source>
+      <translation>Disorder and large cells</translation>
+    </message>
+    <message>
+      <source>Example</source>
+      <translation>Example</translation>
+    </message>
+    <message>
+      <source>Example Library</source>
+      <translation>Example Library</translation>
+    </message>
+    <message>
+      <source>Filter by name, formula or file</source>
+      <translation>Filter by name, formula or file</translation>
+    </message>
+    <message>
+      <source>Final</source>
+      <translation>Final</translation>
+    </message>
+    <message>
+      <source>Getting started</source>
+      <translation>Getting started</translation>
+    </message>
+    <message>
+      <source>Initial</source>
+      <translation>Initial</translation>
+    </message>
+    <message>
+      <source>Molecules</source>
+      <translation>Molecules</translation>
+    </message>
+    <message>
+      <source>NEB paths</source>
+      <translation>NEB paths</translation>
+    </message>
+    <message>
+      <source>No matching examples.</source>
+      <translation>No matching examples.</translation>
+    </message>
+    <message>
+      <source>Open Example</source>
+      <translation>Open Example</translation>
+    </message>
+    <message>
+      <source>Prepare NEB…</source>
+      <translation>Prepare NEB…</translation>
+    </message>
+    <message>
+      <source>Preview only. The current workspace stays unchanged until you open a structure.</source>
+      <translation>Preview only. The current workspace stays unchanged until you open a structure.</translation>
+    </message>
+    <message>
+      <source>Reading example…</source>
+      <translation>Reading example…</translation>
+    </message>
+    <message>
+      <source>Surfaces and sheets</source>
+      <translation>Surfaces and sheets</translation>
+    </message>
+    <message>
+      <source>The bundled examples are missing or incomplete.</source>
+      <translation>The bundled examples are missing or incomplete.</translation>
+    </message>
+    <message>
+      <source>{} examples · available offline</source>
+      <translation>{} examples · available offline</translation>
+    </message>
+    <message>
+      <source>1 example · available offline</source>
+      <translation>1 example · available offline</translation>
+    </message>
+  </context>
+  <context>
+    <name>StructurePreview</name>
+    <message>
+      <source>Cell density</source>
+      <translation>Cell density</translation>
+    </message>
+    <message>
+      <source>Crystal system</source>
+      <translation>Crystal system</translation>
+    </message>
+    <message>
+      <source>Cubic</source>
+      <translation>Cubic</translation>
+    </message>
+    <message>
+      <source>Drag to rotate · wheel to zoom · right-drag to pan</source>
+      <translation>Drag to rotate · wheel to zoom · right-drag to pan</translation>
+    </message>
+    <message>
+      <source>Fit and reset view</source>
+      <translation>Fit and reset view</translation>
+    </message>
+    <message>
+      <source>Hexagonal</source>
+      <translation>Hexagonal</translation>
+    </message>
+    <message>
+      <source>Lattice</source>
+      <translation>Lattice</translation>
+    </message>
+    <message>
+      <source>Local group</source>
+      <translation>Local group</translation>
+    </message>
+    <message>
+      <source>Local spglib calculation · tolerance 0.01 Å</source>
+      <translation>Local spglib calculation · tolerance 0.01 Å</translation>
+    </message>
+    <message>
+      <source>MP properties</source>
+      <translation>MP properties</translation>
+    </message>
+    <message>
+      <source>Mixed sites</source>
+      <translation>Mixed sites</translation>
+    </message>
+    <message>
+      <source>Molecule</source>
+      <translation>Molecule</translation>
+    </message>
+    <message>
+      <source>Monoclinic</source>
+      <translation>Monoclinic</translation>
+    </message>
+    <message>
+      <source>Occupancy</source>
+      <translation>Occupancy</translation>
+    </message>
+    <message>
+      <source>Orthorhombic</source>
+      <translation>Orthorhombic</translation>
+    </message>
+    <message>
+      <source>Periodicity</source>
+      <translation>Periodicity</translation>
+    </message>
+    <message>
+      <source>Repeat periodic directions for display only. Imports keep the original cell.</source>
+      <translation>Repeat periodic directions for display only. Imports keep the original cell.</translation>
+    </message>
+    <message>
+      <source>Reported by MP</source>
+      <translation>Reported by MP</translation>
+    </message>
+    <message>
+      <source>Show unit cell</source>
+      <translation>Show unit cell</translation>
+    </message>
+    <message>
+      <source>Sites</source>
+      <translation>Sites</translation>
+    </message>
+    <message>
+      <source>Space group</source>
+      <translation>Space group</translation>
+    </message>
+    <message>
+      <source>Structure</source>
+      <translation>Structure</translation>
+    </message>
+    <message>
+      <source>Tetragonal</source>
+      <translation>Tetragonal</translation>
+    </message>
+    <message>
+      <source>Triclinic</source>
+      <translation>Triclinic</translation>
+    </message>
+    <message>
+      <source>Trigonal</source>
+      <translation>Trigonal</translation>
+    </message>
+    <message>
+      <source>View {}</source>
+      <translation>View {}</translation>
+    </message>
+    <message>
+      <source>Volume</source>
+      <translation>Volume</translation>
+    </message>
+  </context>
+  <context>
+    <name>MaterialsProjectDialog</name>
+    <message>
+      <source> · direct</source>
+      <translation> · direct</translation>
+    </message>
+    <message>
+      <source> · element</source>
+      <translation> · element</translation>
+    </message>
+    <message>
+      <source> · indirect</source>
+      <translation> · indirect</translation>
+    </message>
+    <message>
+      <source>Band gap</source>
+      <translation>Band gap</translation>
+    </message>
+    <message>
+      <source>Cancel search</source>
+      <translation>Cancel search</translation>
+    </message>
+    <message>
+      <source>Cannot reach MP. Check the network or proxy, then retry.</source>
+      <translation>Cannot reach MP. Check the network or proxy, then retry.</translation>
+    </message>
+    <message>
+      <source>Check the 32-character API key.</source>
+      <translation>Check the 32-character API key.</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>Close</translation>
+    </message>
+    <message>
+      <source>Contacting Materials Project…</source>
+      <translation>Contacting Materials Project…</translation>
+    </message>
+    <message>
+      <source>Enter a formula or MP ID, e.g. TiO2 or mp-149</source>
+      <translation>Enter a formula or MP ID, e.g. TiO2 or mp-149</translation>
+    </message>
+    <message>
+      <source>Extra properties such as the band gap need a personal API key.</source>
+      <translation>Extra properties such as the band gap need a personal API key.</translation>
+    </message>
+    <message>
+      <source>Formula</source>
+      <translation>Formula</translation>
+    </message>
+    <message>
+      <source>Get a key on the MP dashboard</source>
+      <translation>Get a key on the MP dashboard</translation>
+    </message>
+    <message>
+      <source>Import Structure</source>
+      <translation>Import Structure</translation>
+    </message>
+    <message>
+      <source>Looking up structures…</source>
+      <translation>Looking up structures…</translation>
+    </message>
+    <message>
+      <source>MP Summary · private key</source>
+      <translation>MP Summary · private key</translation>
+    </message>
+    <message>
+      <source>MP did not find this material.</source>
+      <translation>MP did not find this material.</translation>
+    </message>
+    <message>
+      <source>MP did not return usable data. Please retry.</source>
+      <translation>MP did not return usable data. Please retry.</translation>
+    </message>
+    <message>
+      <source>Magnetic order</source>
+      <translation>Magnetic order</translation>
+    </message>
+    <message>
+      <source>Metal</source>
+      <translation>Metal</translation>
+    </message>
+    <message>
+      <source>Method</source>
+      <translation>Method</translation>
+    </message>
+    <message>
+      <source>Missing, invalid or disordered structures cannot be imported.</source>
+      <translation>Missing, invalid or disordered structures cannot be imported.</translation>
+    </message>
+    <message>
+      <source>Next</source>
+      <translation>Next</translation>
+    </message>
+    <message>
+      <source>No</source>
+      <translation>No</translation>
+    </message>
+    <message>
+      <source>No matching structures.</source>
+      <translation>No matching structures.</translation>
+    </message>
+    <message>
+      <source>Optional API key for extra properties. Kept only while this window is open.</source>
+      <translation>Optional API key for extra properties. Kept only while this window is open.</translation>
+    </message>
+    <message>
+      <source>Preparing preview…</source>
+      <translation>Preparing preview…</translation>
+    </message>
+    <message>
+      <source>Preview only. Import keeps the original cell.</source>
+      <translation>Preview only. Import keeps the original cell.</translation>
+    </message>
+    <message>
+      <source>Previous</source>
+      <translation>Previous</translation>
+    </message>
+    <message>
+      <source>Public access was denied by the service.</source>
+      <translation>Public access was denied by the service.</translation>
+    </message>
+    <message>
+      <source>Public · OPTIMADE</source>
+      <translation>Public · OPTIMADE</translation>
+    </message>
+    <message>
+      <source>Ready to search MP Summary.</source>
+      <translation>Ready to search MP Summary.</translation>
+    </message>
+    <message>
+      <source>Request limit reached. Wait before trying again.</source>
+      <translation>Request limit reached. Wait before trying again.</translation>
+    </message>
+    <message>
+      <source>Response too large. Search for one MP ID.</source>
+      <translation>Response too large. Search for one MP ID.</translation>
+    </message>
+    <message>
+      <source>Save CIF and Open…</source>
+      <translation>Save CIF and Open…</translation>
+    </message>
+    <message>
+      <source>Search</source>
+      <translation>Search</translation>
+    </message>
+    <message>
+      <source>Search by formula to compare structures, or enter an MP ID to view one material.</source>
+      <translation>Search by formula to compare structures, or enter an MP ID to view one material.</translation>
+    </message>
+    <message>
+      <source>Search cancelled.</source>
+      <translation>Search cancelled.</translation>
+    </message>
+    <message>
+      <source>Secure connection failed. Check the network and certificate settings.</source>
+      <translation>Secure connection failed. Check the network and certificate settings.</translation>
+    </message>
+    <message>
+      <source>Sites</source>
+      <translation>Sites</translation>
+    </message>
+    <message>
+      <source>Stable</source>
+      <translation>Stable</translation>
+    </message>
+    <message>
+      <source>The MP API key was rejected. Check it or switch to public access.</source>
+      <translation>The MP API key was rejected. Check it or switch to public access.</translation>
+    </message>
+    <message>
+      <source>The request timed out. Try again.</source>
+      <translation>The request timed out. Try again.</translation>
+    </message>
+    <message>
+      <source>This structure cannot be previewed.</source>
+      <translation>This structure cannot be previewed.</translation>
+    </message>
+    <message>
+      <source>Try</source>
+      <translation>Try</translation>
+    </message>
+    <message>
+      <source>Try a reduced formula or a different MP ID.</source>
+      <translation>Try a reduced formula or a different MP ID.</translation>
+    </message>
+    <message>
+      <source>Use API key…</source>
+      <translation>Use API key…</translation>
+    </message>
+    <message>
+      <source>Use a formula such as Fe2O3 or an ID such as mp-149.</source>
+      <translation>Use a formula such as Fe2O3 or an ID such as mp-149.</translation>
+    </message>
+    <message>
+      <source>Use public access</source>
+      <translation>Use public access</translation>
+    </message>
+    <message>
+      <source>View on MP</source>
+      <translation>View on MP</translation>
+    </message>
+    <message>
+      <source>Yes</source>
+      <translation>Yes</translation>
+    </message>
+    <message>
+      <source>{} unsupported records skipped.</source>
+      <translation>{} unsupported records skipped.</translation>
+    </message>
+    <message>
+      <source>{}-element compound</source>
+      <translation>{}-element compound</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Cancel</translation>
+    </message>
+    <message>
+      <source>Energy above hull</source>
+      <translation>Energy above hull</translation>
+    </message>
+    <message>
+      <source>Energy above hull in eV/atom. Public results use the GGA/GGA+U/r²SCAN reference only.</source>
+      <translation>Energy above hull in eV/atom. Public results use the GGA/GGA+U/r²SCAN reference only.</translation>
+    </message>
+    <message>
+      <source>Formation energy</source>
+      <translation>Formation energy</translation>
+    </message>
+    <message>
+      <source>Sort this page by energy above hull</source>
+      <translation>Sort this page by energy above hull</translation>
+    </message>
+    <message>
+      <source>Thermodynamics · eV/atom</source>
+      <translation>Thermodynamics · eV/atom</translation>
+    </message>
+    <message>
+      <source>Use key</source>
+      <translation>Use key</translation>
+    </message>
+    <message>
+      <source>Find a crystal structure</source>
+      <translation>Find a crystal structure</translation>
+    </message>
+    <message>
+      <source>Lithium iron phosphate · LiFePO₄</source>
+      <translation>Lithium iron phosphate · LiFePO₄</translation>
+    </message>
+    <message>
+      <source>Local structures are never uploaded.</source>
+      <translation>Local structures are never uploaded.</translation>
+    </message>
+    <message>
+      <source>Retry search</source>
+      <translation>Retry search</translation>
+    </message>
+    <message>
+      <source>Search sends your formula or MP ID. Local structures stay on this device.</source>
+      <translation>Search sends your formula or MP ID. Local structures stay on this device.</translation>
+    </message>
+    <message>
+      <source>Search unsuccessful</source>
+      <translation>Search unsuccessful</translation>
+    </message>
+    <message>
+      <source>Silicon · mp-149</source>
+      <translation>Silicon · mp-149</translation>
+    </message>
+    <message>
+      <source>Titanium dioxide · TiO₂</source>
+      <translation>Titanium dioxide · TiO₂</translation>
     </message>
   </context>
 </TS>

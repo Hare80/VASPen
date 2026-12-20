@@ -1,5 +1,21 @@
 # Release notes
 
+## 0.5.0
+
+### 中文
+
+- **示例库** 独立提供六组共 20 个离线练习。支持按名称、化学式或文件名筛选，预览晶体和分子，一次载入 NEB 初末态。原有示例已移入分类子目录，旧的最近文件条目若失效，请从示例库重新打开。
+- **Materials Project** 可按编号和化学式免密查找结构。预览显示三维模型、晶胞参数、空间群和按方法列出的热力学数据。可直接导入或保存 CIF 再打开。带隙等额外数据可选用个人 API 密钥。
+- 窗口按需加载，查询可取消，翻页失败时保留当前预览。项目仍使用第 1 版 JSON，改进了路径校验和写入失败时的恢复。密钥不存入项目和设置，也不传给本地计算进程。
+- 中英文手册各新增两张配图。发布包仅从已提交的示例目录清单中选取结构与练习说明。
+
+### English
+
+- The offline **Example Library** groups 20 exercises into six sections. Search, preview and open individual structures or prepare both NEB endpoints. Reopen older recent-file entries from the library if their paths have changed.
+- **Materials Project** supports public searches by formula or ID, 3D previews, lattice and symmetry details, thermodynamic data by method, direct import and CIF export. An optional personal key enables additional MP Summary properties.
+- Dialogs load on demand. Searches are cancellable and failed page requests retain the last preview. Project JSON stays on schema 1 with stricter path validation and atomic writes. VASPen keeps MP credentials out of settings, projects and local calculation processes.
+- Updated both illustrated manuals and restricted packaged examples to committed catalog entries and their guides.
+
 ## 0.4.0
 
 ### 中文

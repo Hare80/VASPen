@@ -159,9 +159,14 @@ def _spawn(run_dir: Path, command: list[str]) -> subprocess.Popen:
     try:
         with path.open("xb") as output:
             created = True
+            # A calculation (including its MPI children) does not need
+            # access to credentials for the interactive structure search.
+            env = {**os.environ, **_RANK_ENV_PINS}
+            for key in ("MP_API_KEY", "PMG_MAPI_KEY"):
+                env.pop(key, None)
             proc = subprocess.Popen(
                 command, cwd=str(run_dir), stdout=output, stderr=subprocess.STDOUT,
-                env={**os.environ, **_RANK_ENV_PINS}, creationflags=_NO_WINDOW,
+                env=env, creationflags=_NO_WINDOW,
                 start_new_session=sys.platform != "win32")
     except Exception:
         if backup is not None:

@@ -1,8 +1,20 @@
 """Centralized logging configuration for VASPen."""
 
 import logging
+import re
 import sys
 from pathlib import Path
+
+
+class _PrivateFormatter(logging.Formatter):
+    """Redact MP-style keys even in formatted exceptions or third-party messages."""
+
+    def format(self, record):
+        rendered = super().format(record)
+        rendered = re.sub(r"(?i)(x-api-key|mp_api_key)([\s'\x22:=]+)[^\s,;\x22']+",
+                          r"\1\2[redacted]", rendered)
+        return re.sub(r"(?<![a-zA-Z0-9])[a-zA-Z0-9]{32}(?![a-zA-Z0-9])",
+                      "[redacted]", rendered)
 
 
 def setup_logger(
@@ -23,7 +35,7 @@ def setup_logger(
     logger = logging.getLogger(name)
     logger.setLevel(level)
 
-    fmt = logging.Formatter(
+    fmt = _PrivateFormatter(
         "[%(asctime)s] %(levelname)-8s %(name)s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )

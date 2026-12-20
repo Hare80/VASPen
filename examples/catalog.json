@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "path": "01-basics/C_diamond.vasp",
+      "formula": "C",
+      "sites": 8,
+      "name_zh": "金刚石",
+      "name_en": "Diamond",
+      "guide_zh": "旋转晶胞，测量一对近邻 C–C 距离，再创建首个 SCF 任务。",
+      "guide_en": "Rotate the cell, measure a nearest C–C distance and prepare an SCF run."
+    },
+    {
+      "path": "01-basics/Si_diamond.vasp",
+      "formula": "Si",
+      "sites": 8,
+      "name_zh": "金刚石型硅",
+      "name_en": "Silicon · diamond cubic",
+      "guide_zh": "对比硅与金刚石的晶格参数，练习从惯用胞转为原胞。",
+      "guide_en": "Compare its lattice with diamond and convert this conventional cell to a primitive cell."
+    },
+    {
+      "path": "01-basics/NaCl_rocksalt.vasp",
+      "formula": "NaCl",
+      "sites": 8,
+      "name_zh": "岩盐型氯化钠",
+      "name_en": "Sodium chloride · rock salt",
+      "guide_zh": "查看两种元素的配位，核对 POSCAR 与 POTCAR 的元素顺序。",
+      "guide_en": "Inspect the coordination and match the species order in POSCAR and POTCAR."
+    },
+    {
+      "path": "02-bulk/Cu_bulk_primitive.vasp",
+      "formula": "Cu",
+      "sites": 1,
+      "name_zh": "面心立方铜 · 原胞",
+      "name_en": "Copper · fcc primitive cell",
+      "guide_zh": "仅含 1 个 Cu 原子。试用 2 × 2 × 2 显示，再用对称性工具转换为惯用胞。",
+      "guide_en": "The primitive cell has one Cu atom. Repeat the view, then use Symmetry for the conventional cell."
+    },
+    {
+      "path": "02-bulk/Fe_bcc_2x2x2.vasp",
+      "formula": "Fe",
+      "sites": 16,
+      "name_zh": "体心立方铁 · 超胞",
+      "name_en": "Iron · bcc supercell",
+      "guide_zh": "选中原子并修改初始磁矩，检查 INCAR 中的 ISPIN 和 MAGMOM。",
+      "guide_en": "Set initial magnetic moments and check ISPIN and MAGMOM in the INCAR preview."
+    },
+    {
+      "path": "02-bulk/Mg_hcp.vasp",
+      "formula": "Mg",
+      "sites": 2,
+      "name_zh": "六方密排镁",
+      "name_en": "Magnesium · hcp",
+      "guide_zh": "查看非直角晶胞，切换分数坐标与笛卡尔坐标。",
+      "guide_en": "Inspect a non-orthogonal cell and switch between fractional and Cartesian coordinates."
+    },
+    {
+      "path": "02-bulk/GaAs_zincblende.vasp",
+      "formula": "GaAs",
+      "sites": 8,
+      "name_zh": "闪锌矿型砷化镓",
+      "name_en": "Gallium arsenide · zinc blende",
+      "guide_zh": "选择能带计算，检查自动建议的高对称点路径。",
+      "guide_en": "Choose the Band Structure preset and inspect the suggested high-symmetry path."
+    },
+    {
+      "path": "02-bulk/ZnO_wurtzite.vasp",
+      "formula": "ZnO",
+      "sites": 4,
+      "name_zh": "纤锌矿型氧化锌",
+      "name_en": "Zinc oxide · wurtzite",
+      "guide_zh": "在 KPOINTS 中调整间距，观察六方晶胞三个方向的网格数。",
+      "guide_en": "Adjust the KPOINTS spacing and compare mesh counts along all three lattice vectors."
+    },
+    {
+      "path": "02-bulk/TiO2_rutile.vasp",
+      "formula": "TiO2",
+      "sites": 6,
+      "name_zh": "金红石型二氧化钛",
+      "name_en": "Titanium dioxide · rutile",
+      "guide_zh": "用查找对称性检查四方晶系。比较同一化学式的不同晶体结构。",
+      "guide_en": "Check tetragonal symmetry and compare structures with the same composition."
+    },
+    {
+      "path": "02-bulk/BaTiO3_perovskite.vasp",
+      "formula": "BaTiO3",
+      "sites": 5,
+      "name_zh": "钙钛矿型钛酸钡",
+      "name_en": "Barium titanate · perovskite",
+      "guide_zh": "查看 Ti–O 配位，练习生成 (001) 表面并比较终止面。",
+      "guide_en": "Inspect Ti–O coordination and compare terminations of a (001) cut."
+    },
+    {
+      "path": "03-surfaces/Cu_111_slab.vasp",
+      "formula": "Cu",
+      "sites": 36,
+      "name_zh": "铜 (111) 表面",
+      "name_en": "Copper (111) slab",
+      "guide_zh": "沿侧面看真空层。用重新装箱改变真空，保持面内晶格不变。",
+      "guide_en": "View the vacuum from the side. Re-box the slab and verify the in-plane cell is unchanged."
+    },
+    {
+      "path": "03-surfaces/graphene_3x3.xyz",
+      "formula": "C",
+      "sites": 18,
+      "name_zh": "石墨烯 · 3 × 3",
+      "name_en": "Graphene · 3 × 3",
+      "guide_zh": "检查二维周期边界。扩展 XYZ 文件中的晶格和周期方向会一并读取。",
+      "guide_en": "Inspect the lattice and two periodic directions saved in extended XYZ."
+    },
+    {
+      "path": "03-surfaces/MoS2_monolayer.vasp",
+      "formula": "MoS2",
+      "sites": 3,
+      "name_zh": "单层二硫化钼",
+      "name_en": "Molybdenum disulfide monolayer",
+      "guide_zh": "旋转到侧面检查 S–Mo–S 三层排列。c 轴包含真空。",
+      "guide_en": "Use a side view to see the S–Mo–S sandwich and the vacuum along c."
+    },
+    {
+      "path": "04-molecules/CO2.xyz",
+      "formula": "CO2",
+      "sites": 3,
+      "name_zh": "二氧化碳分子",
+      "name_en": "Carbon dioxide",
+      "guide_zh": "测量 O–C–O 键角，再将分子包裹为周期晶胞。",
+      "guide_en": "Measure the O–C–O angle, then wrap the molecule in a periodic cell."
+    },
+    {
+      "path": "04-molecules/benzene.xyz",
+      "formula": "C6H6",
+      "sites": 12,
+      "name_zh": "苯分子",
+      "name_en": "Benzene",
+      "guide_zh": "观察芳环并练习键级编辑。保存为 POSCAR 前需设置真空。",
+      "guide_en": "Inspect the ring, edit bond orders and set the vacuum before writing a POSCAR."
+    },
+    {
+      "path": "05-advanced/PZT_disordered.cif",
+      "formula": "Pb(Zr,Ti)O3",
+      "sites": 5,
+      "name_zh": "锆钛酸铅 · 部分占位",
+      "name_en": "Lead zirconate titanate · partial occupancy",
+      "guide_zh": "查看混合占位的组分。POSCAR 无法完整保存部分占位，请保留原 CIF。",
+      "guide_en": "Inspect the mixed site. Keep the original CIF because POSCAR cannot preserve partial occupancies."
+    },
+    {
+      "path": "05-advanced/MFI_zeolite.vasp",
+      "formula": "SiO2",
+      "sites": 288,
+      "name_zh": "MFI 型全硅分子筛",
+      "name_en": "All-silica MFI zeolite",
+      "guide_zh": "用空间填充或线框观察孔道，练习检查大晶胞。",
+      "guide_en": "Switch between space filling and wireframe to inspect channels in a large cell."
+    },
+    {
+      "path": "06-neb/ethane_rotation/initial/POSCAR",
+      "final": "06-neb/ethane_rotation/final/POSCAR",
+      "formula": "C2H6",
+      "sites": 8,
+      "name_zh": "乙烷甲基转动",
+      "name_en": "Ethane methyl rotation",
+      "guide_zh": "各插入 5 个中间镜像，对比线性与 IDPP 插值在第 03 帧的 C–H 和 H–H 距离。",
+      "guide_en": "Use five intermediate images and compare C–H and H–H distances in image 03 for linear and IDPP paths."
+    },
+    {
+      "path": "06-neb/au111_vacancy_hop/initial/POSCAR",
+      "final": "06-neb/au111_vacancy_hop/final/POSCAR",
+      "formula": "Au",
+      "sites": 35,
+      "name_zh": "金 (111) 表面空位跳跃",
+      "name_en": "Au(111) vacancy hop",
+      "guide_zh": "核对两端的原子顺序和冻结层，检查每帧的选择性动力学标志。",
+      "guide_en": "Check atom order, frozen layers and selective-dynamics flags across the images."
+    },
+    {
+      "path": "06-neb/adsorbate_migration/initial/POSCAR",
+      "final": "06-neb/adsorbate_migration/final/POSCAR",
+      "formula": "C16HOP",
+      "sites": 19,
+      "name_zh": "含磷吸附基团迁移",
+      "name_en": "Adsorbate migration on carbon",
+      "guide_zh": "比较吸附位点。插值后检查迁移路径是否穿过基底。",
+      "guide_en": "Compare adsorption sites and inspect the interpolated path for collisions with the substrate."
+    }
+  ]
+}

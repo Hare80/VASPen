@@ -1111,6 +1111,42 @@ class Viewport3D(QOpenGLWidget):
             self._fit_camera()
             self.update()
 
+    def fit_preview(self) -> None:
+        """Fit a small inspection window, avoiding end-on views of skew cells.
+
+        Only library previews call this. The main editor still opens along c.
+        Compare a few oblique projections using the actual scene dimensions.
+        """
+        if not len(self._atom_pos):
+            return
+        self._fit_camera()
+        self._cam_up = np.array([0., 1., 0.])
+        center = self._cam_center.copy()
+        positions = self._atom_pos - center
+        frame = self._cell_verts - center if self._cell_verts is not None else None
+        aspect = max(1, self.width()) / max(1, self.height())
+        best = None
+        for az, el in ((-35, 24), (41, 27), (-63, -20), (115, 20), (145, 42)):
+            self._cam_azimuth, self._cam_elevation = az, el
+            _, view = self._camera_matrices()
+            axes = view[:3, :3]
+            projected = positions @ axes.T
+            low = (projected - self._atom_radius[:, None]).min(axis=0)
+            high = (projected + self._atom_radius[:, None]).max(axis=0)
+            if frame is not None and self._show_cell:
+                edges = frame @ axes.T
+                low = np.minimum(low, edges.min(axis=0))
+                high = np.maximum(high, edges.max(axis=0))
+            half = (high - low) * 0.5
+            distance = max(half[0] * 1.13 / aspect, half[1] * 1.13,
+                           half[2] + NEAR_FADE_START, self._fit_radius * 0.72)
+            score = half[0] * half[1] / distance ** 2
+            if best is None or score > best[0]:
+                best = (score, az, el, distance, center + (low + high) @ axes * 0.5)
+        _, self._cam_azimuth, self._cam_elevation, self._cam_distance, self._cam_center = best
+        self._fit_distance = self._cam_distance
+        self.update()
+
     def set_view_direction(
         self,
         azimuth: float,

@@ -1,6 +1,6 @@
 # VASPen User Guide
 
-**Version 0.4.0** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
+**Version 0.5.0** · [中文](user-guide-zh.md) · [Project home](https://github.com/Hare80/VASPen)
 
 ## 1. Introduction
 
@@ -9,6 +9,8 @@ Use VASPen to inspect and edit atomic structures, prepare VASP inputs and run ca
 | Goal | Where to start |
 | --- | --- |
 | Open a structure | Click **Browse** on the welcome page or drop the file onto the window |
+| Try a bundled structure | Click **Examples** on the welcome page and select an exercise |
+| Search the database | Click **Materials Project** and enter a formula or an MP ID |
 | Prepare a calculation | Click **New Calculation…** on the welcome page, main toolbar or Project panel |
 | Save one file | Go to the relevant tab and click its **Save** button, for example **Save INCAR…** |
 | Export the input set | Choose **Files only**, check the output folder and click **Export Files** |
@@ -32,14 +34,14 @@ Use VASPen to inspect and edit atomic structures, prepare VASP inputs and run ca
 
 Before upgrading, wait for your jobs to finish and close the previous version. Extract the new version to a fresh folder. An additional launch normally brings the existing window forward. If you see an older interface, check the version first. Windows builds are unsigned. Verify the source and compare any checksum supplied with the release.
 
-![The welcome page showing recent projects, files and the New Calculation action](media/home-en.png)
+![The welcome page with Examples, Materials Project and New Calculation](media/home-en.png)
 
 ## 4. Quick Start
 
 Try the bundled `C_diamond.vasp` structure. Use a new folder outside the application directory for the project.
 
 1. Click **New Project** on the welcome page. Choose an empty folder and name the project `Diamond`.
-2. Click **New Calculation…**. With no structure loaded, a file picker opens first. Select `examples/C_diamond.vasp`. If a model is already open, VASPen uses that model.
+2. Choose **File → Example Library… → Getting started → Diamond**, click **Open Example**, then click **New Calculation…**. You can also open `examples/01-basics/C_diamond.vasp` directly. If you start a calculation without a structure, a file picker opens first.
 3. Keep **SCF (Static)**. The suggested name is `scf-C_diamond`. The first run will go into `runs/001-scf-c-diamond`. Edit the name or use the curved arrow to restore the suggestion.
 4. Review POSCAR, INCAR, KPOINTS and POTCAR. If you have no library yet, you can save the other three inputs. The launch review will identify the missing POTCAR.
 5. Click **Create Run**. The Project panel selects the new run. Expand the row and double-click a file to inspect it.
@@ -55,7 +57,7 @@ If you just need the files, select **Files only** in step 3 and choose a destina
 
 | Menu | Common actions |
 | --- | --- |
-| File | New structure, open, save, save as, export POSCAR, projects and recent items |
+| File | New structure, open, Example Library, Materials Project, save, save as, export POSCAR, projects and recent items |
 | Edit | Undo, redo, atom selection, freezing, bond orders, bond detection and preferences |
 | View | Reset view, display style, unit cell, atom labels, display options, language and panels |
 | Calculate | New calculation, run locally and shortcuts to the INCAR, KPOINTS and POTCAR tabs |
@@ -140,7 +142,7 @@ Saving a molecule as VASP or CIF, or starting a calculation with it, prompts for
 6. Fully frozen atoms stay at their initial positions. Conflicting positions at the final endpoint block interpolation. Partially fixed atoms are interpolated and retain their directional flags on export.
 7. Check `IMAGES` in INCAR. For three intermediate images, the structure files are `00/POSCAR` through `04/POSCAR`, with 00 and 04 as endpoints. INCAR, KPOINTS and the optional POTCAR go in the top-level folder.
 
-Try `examples/neb_ethane_rotation/`. The NEB preset contains VTST-style tags. Verify that your VASP executable supports the selected settings.
+Try `examples/06-neb/ethane_rotation/`. The NEB preset contains VTST-style tags. Verify that your VASP executable supports the selected settings.
 
 ## 13. Generating VASP Inputs
 
@@ -227,9 +229,49 @@ On Windows, VASPen uses settings stored for the current system user. The install
 
 Structure formats include CIF, XYZ, EXTXYZ, POSCAR, CONTCAR, XSF, PDB, ASE JSON, CUBE, TRAJ and DB. Extensionless POSCAR and CONTCAR names are recognized. Use the project commands or text viewer for `project.json` and `run.json`.
 
-## 16. Examples
+## 16. Examples and Materials Project
 
-See `examples/README.md` for the public examples. Try `Cu_bulk_primitive.vasp` for cell conversions, `NaCl_rocksalt.vasp` for multi-element POTCAR order, `Fe_bcc_2x2x2.vasp` for initial magnetic moments and `benzene.xyz` for periodic wrapping. Three `neb_*` folders contain endpoints and instructions.
+### 16.1 Browse the offline library
+
+Click **Examples** on the welcome page or choose **File → Example Library…**. The 20 exercises cover basic operations, bulk crystals, surfaces and sheets, molecules, disorder and large cells, and NEB paths. Filter by name, formula or filename. The complete [exercise index](../examples/README.md) is available offline.
+
+![Diamond in the example library, with its lattice parameters and exercise](media/examples-en.png)
+
+- Select a row and read the exercise below the model. Drag to rotate, scroll to zoom or right-drag to pan. **View 2 × 2 × 2** repeats a small cell for inspection. Opening it keeps the original cell.
+- Click **Open Example** to load the selection into the workspace. Start with diamond and measure a nearest C–C distance. Expect about 1.54 Å. After editing a bundled example, Ctrl+S asks you to save a copy outside the library.
+- For NEB, switch between **Initial** and **Final** to inspect the pair. **Prepare NEB…** loads both endpoints in order. **Open Example** loads only the selected frame.
+
+### 16.2 Find a material in Materials Project
+
+Choose **Materials Project** on the welcome page or in the File menu. The default [MP OPTIMADE service](https://www.optimade.org/providers-dashboard/providers/mp.html) allows public structure queries without a key. A request starts when you search, press Enter or click a suggested material.
+
+1. Enter `mp-149` to inspect silicon. Use `TiO2` or `LiFePO4` to compare structures. Element symbols are case-sensitive.
+2. Each page holds up to 25 records. Select a row to inspect the composition, crystal, site count, lattice parameters and available thermodynamic data. Switching rows on the same page uses data already in memory. **View on MP** opens the source record in your browser.
+3. For a project run, choose **Save CIF and Open…** and pick a directory. A file such as `mp-149.cif` contains the selected structure and a comment with its source. Click **New Calculation → Project run**. For this example, the suggested static run name is `scf-mp-149`.
+4. To edit first, choose **Import Structure**. This loads an unsaved model in memory. Save it before creating a project run. VASPen asks before replacing an edited model.
+
+![Materials Project preview of silicon with a lattice summary and energies by method](media/mp-en.png)
+
+The illustration uses [Materials Project entry mp-149](https://next-gen.materialsproject.org/materials/mp-149). Data can change. Record the ID, access date and calculation method for research and follow the [MP citation guidance](https://docs.materialsproject.org/frequently-asked-questions).
+
+### 16.3 Read the preview
+
+| Field | Interpretation |
+| --- | --- |
+| Sites and element counts | Counts refer to the original cell. The silicon example imports two sites even with display repetition enabled |
+| Local group | If MP omits symmetry, VASPen estimates it with spglib at a tolerance of 0.01 Å. Results can depend on tolerance |
+| Cell density | Uses the full cell volume, including vacuum in a slab |
+| Formation energy and energy above hull | Values in eV/atom depend on the method and reference phases. Compare within the same reference scheme |
+| E hull | Public results use the GGA/GGA+U/r²SCAN mixed scheme only. Sorting affects the current page. Missing values appear as “—” and sort last |
+
+Different phases can share a formula. Check the space group, cell and atomic positions before choosing one. MP import accepts ordered periodic structures. The dialog flags unsupported records. MP Summary can also supply band gaps, magnetic order and stability flags where available.
+
+### 16.4 Credentials, privacy and connection issues
+
+- A search sends the formula or ID and necessary filters and pagination parameters to MP. The application keeps local structures, file paths, calculation results and pseudopotentials on your machine. It caches up to three pages in memory until you close the window.
+- **Use API key…** checks `MP_API_KEY` and otherwise prompts for a personal key. The key goes in the official API request header. VASPen does not save it in preferences, projects or logs. **Use public access** or closing the dialog ends key use. Any environment variable you set remains under your control. See the [MP API guide](https://docs.materialsproject.org/downloading-data/using-the-api/getting-started).
+- Click **Retry search** after a dropped connection or timeout. If a page fails to load, the previous page stays available. Wait before retrying a rate-limited request. For certificate errors check the system clock, network and certificate trust settings. The structure service and the web application can have different availability.
+- Saved structures, projects and runs can contain research data. Review files before sharing. Keep personal keys and pseudopotentials private.
 
 ## 17. FAQ
 

@@ -94,6 +94,19 @@ def _python_command(code: str) -> list[str]:
     return [sys.executable, "-c", code]
 
 
+def test_calculation_does_not_inherit_mp_credentials(tmp_path, monkeypatch):
+    from vaspen.core.runner import _spawn
+
+    for key in ("MP_API_KEY", "PMG_MAPI_KEY"):
+        monkeypatch.setenv(key, "X" * 32)
+    command = _python_command(
+        "import os, sys\n"
+        "sys.exit(int(any(k in os.environ for k in ('MP_API_KEY', 'PMG_MAPI_KEY'))))")
+    proc = _spawn(tmp_path, command)
+    assert proc.wait(timeout=15) == 0
+    assert os.environ["MP_API_KEY"] == "X" * 32
+
+
 def test_job_exit_zero_and_callback(tmp_path):
     manager = JobManager()
     seen = []

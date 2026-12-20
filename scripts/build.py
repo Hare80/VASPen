@@ -18,6 +18,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(ROOT))  # use this checkout's catalog parser
 RESOURCES = ROOT / "vaspen" / "resources"
 BUILD_DIR = ROOT / "build"
 DIST_APP = ROOT / "dist" / "VASPen"
@@ -33,7 +35,7 @@ BUNDLED_DOCS = [
     "docs/user-guide-en.md",
     "docs/user-guide-zh.md",
     *(f"docs/media/{name}-{lang}.png"
-      for name in ("home", "workspace", "calculation", "launch", "monitor")
+      for name in ("home", "workspace", "calculation", "launch", "monitor", "examples", "mp")
       for lang in ("zh", "en")),
 ]
 
@@ -327,11 +329,29 @@ def _resource_files() -> list[Path]:
 
 
 def _example_blobs(root: Path) -> dict[Path, str]:
-    return {
-        path: oid for path, oid in _head_files(root, "examples").items()
-        if not any(part.lower().startswith(("potcar", "potpaw"))
-                   for part in path.relative_to(root).parts)
-    }
+    """Package only catalogued, committed structures and their lesson guides."""
+    from vaspen.core.examples import parse_catalog
+
+    tracked = _head_files(root, "examples")
+    directory = root / "examples"
+    manifest = directory / "catalog.json"
+    if manifest not in tracked:
+        return {}
+    raw = _read_blob(root, tracked[manifest])
+    if raw is None:
+        return {}
+    catalog = parse_catalog(raw.decode("utf-8"))
+    allowed = {manifest, directory / "README.md", directory / "README.zh-CN.md"}
+    for item in catalog:
+        for path in (item.path, item.final):
+            if path:
+                src = directory / path
+                if src not in tracked:
+                    raise SystemExit("Missing or linked file in the committed example catalog.")
+                allowed.add(src)
+        if item.final:
+            allowed.add((directory / item.path).parent.parent / "README.md")
+    return {path: oid for path, oid in tracked.items() if path in allowed}
 
 
 def _tracked_examples(root: Path | None = None) -> list[Path]:
@@ -365,7 +385,7 @@ def _bundle_release_files() -> None:
     for src, oid in _example_blobs(ROOT).items():
         data = _read_blob(ROOT, oid)
         if data is None:
-            continue
+            raise SystemExit("A committed example could not be read.")
         dst = DIST_APP / src.relative_to(ROOT)
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(data)
@@ -408,9 +428,12 @@ def _verify_dist(zip_path: Path, with_mcp: bool = False) -> None:
         internal / "vaspen" / "resources" / "icons" / "app.ico",
         DIST_APP / "docs" / "user-guide-en.html",
         DIST_APP / "docs" / "user-guide-zh.html",
+        DIST_APP / "examples" / "catalog.json",
+        DIST_APP / "examples" / "01-basics" / "C_diamond.vasp",
         # QtNetwork ships the QLocalServer/QLocalSocket the single-
         # instance (§7.14) and live-bridge (§7.13) features need.
         internal / "PySide6" / "Qt6Network.dll",
+        internal / "PySide6" / "plugins" / "tls" / "qschannelbackend.dll",
         DIST_APP / "LICENSE",
         zip_path,
     ]

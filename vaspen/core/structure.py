@@ -140,6 +140,7 @@ class StructureModel(QObject):
         super().__init__(parent)
         self._atoms: Atoms = atoms if atoms is not None else Atoms()
         self._filepath: str | None = None
+        self._imported_id = ""
         self._selected_indices: set[int] = set()
         self._selected_bonds: set[int] = set()  # bond list indices
         self._dirty: bool = False
@@ -194,6 +195,11 @@ class StructureModel(QObject):
         return self._filepath
 
     @property
+    def imported_id(self) -> str:
+        """A verified Materials Project ID, never a URL or a credential."""
+        return self._imported_id
+
+    @property
     def is_dirty(self) -> bool:
         """True if the structure has unsaved changes."""
         return self._dirty
@@ -234,20 +240,27 @@ class StructureModel(QObject):
         path = Path(filepath)
         self.load_atoms(FileIO.read(path), path)
 
-    def load_atoms(self, atoms: Atoms, filepath: str | Path | None = None) -> None:
+    def load_atoms(self, atoms: Atoms, filepath: str | Path | None = None,
+                   *, imported_id: str = "") -> None:
         """Replace contents with the given Atoms and mark as loaded.
 
         Emits structure_loaded (not structure_modified) so observers
         rebuild the scene exactly once. Used by the UI when loading
         through FileIO.
         """
+        if imported_id:
+            from vaspen.core.materials_project import valid_id
+            if not valid_id(imported_id):
+                raise ValueError("Invalid material ID")
         self._atoms = atoms
         self._adopt_fixed_flags()
         self._magmoms = np.full(len(atoms), np.nan)  # MAGMOM is not in structure files
         self._occupancy = extract_occupancy(atoms)
-        if filepath is not None:
-            self._filepath = str(Path(filepath))
-        self._dirty = False
+        # An in-memory import must never inherit a previous document's
+        # destination. Ctrl+S should prompt for a new file.
+        self._filepath = str(Path(filepath)) if filepath is not None else None
+        self._imported_id = imported_id
+        self._dirty = bool(imported_id and filepath is None)
         self._selected_indices = set()
         self._reset_derived_state()
         self._clear_history()
@@ -773,6 +786,7 @@ class StructureModel(QObject):
         the original file is never silently overwritten.
         """
         self._filepath = None
+        self._imported_id = ""
 
     # ------------------------------------------------------------------
     # Edit history (snapshot-based undo/redo)

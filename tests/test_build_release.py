@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import json
 import shutil
 import stat
 import subprocess
@@ -61,13 +62,24 @@ def _init_repo(tmp_path: Path) -> Path:
     return root
 
 
+def _with_catalog(root: Path) -> Path:
+    item = dict(path="01-basics/Cu.vasp", formula="Cu", sites=1,
+                name_en="Copper", name_zh="铜", guide_en="View the cell", guide_zh="查看晶胞")
+    directory = root / "examples"
+    (directory / "catalog.json").write_text(
+        json.dumps({"schema": 1, "items": [item]}), encoding="utf-8")
+    path = directory / item["path"]
+    path.parent.mkdir()
+    return path
+
+
 @pytest.mark.skipif(not HAS_GIT, reason="git not available")
 def test_only_committed_examples_bundle(tmp_path):
     root = _init_repo(tmp_path)
-    (root / "examples" / "Cu.vasp").write_text("committed",
-                                               encoding="utf-8")
-    subprocess.run(["git", "add", "examples/Cu.vasp"], cwd=root,
-                   check=True)
+    public = _with_catalog(root)
+    public.write_text("committed", encoding="utf-8")
+    (public.parent / "unlisted.vasp").write_text("unlisted", encoding="utf-8")
+    subprocess.run(["git", "add", "examples"], cwd=root, check=True)
     subprocess.run(["git", "commit", "-qm", "demo"], cwd=root,
                    check=True)
     # personal file on disk, and a merely STAGED one — neither ships
@@ -78,7 +90,7 @@ def test_only_committed_examples_bundle(tmp_path):
     subprocess.run(["git", "add", "examples/staged.vasp"], cwd=root,
                    check=True)
     files = [f.name for f in _tracked_examples(root)]
-    assert files == ["Cu.vasp"]
+    assert sorted(files) == ["Cu.vasp", "catalog.json"]
 
 
 @pytest.mark.skipif(not HAS_GIT, reason="git not available")
@@ -145,14 +157,13 @@ def test_bundle_uses_actual_blobs_and_removes_stale_examples(tmp_path, monkeypat
     stale = dest / "examples" / "old"
     stale.mkdir(parents=True)
     (stale / "draft.txt").write_bytes(b"stale")
-    public = root / "examples" / "sample 测试" / "POSCAR"
-    public.parent.mkdir()
+    public = _with_catalog(root)
     public.write_bytes(b"published\x00\n")
     (public.parent / "POTCAR").write_bytes(b"exclude")
     subprocess.run(["git", "add", "examples"], cwd=root, check=True)
     # A mode-120000 entry also works on Windows without symlink privileges.
     oid = subprocess.check_output(
-        ["git", "rev-parse", ":examples/sample 测试/POSCAR"], cwd=root,
+        ["git", "rev-parse", ":examples/01-basics/Cu.vasp"], cwd=root,
         text=True).strip()
     subprocess.run(["git", "update-index", "--add", "--cacheinfo",
                     f"120000,{oid},examples/link"], cwd=root, check=True)
@@ -161,13 +172,14 @@ def test_bundle_uses_actual_blobs_and_removes_stale_examples(tmp_path, monkeypat
     subprocess.run(["git", "add", "examples"], cwd=root, check=True)
     public.write_bytes(b"modified")
     (root / "examples" / "link").write_bytes(b"worktree")
-    assert _tracked_examples(root) == [public]
+    assert set(_tracked_examples(root)) == {public, root / "examples" / "catalog.json"}
     build._bundle_release_files()
     archive = build._make_zip("0.0")
     with zipfile.ZipFile(archive) as zf:
         files = [name for name in zf.namelist() if not name.endswith("/")]
-        assert files == ["VASPen/examples/sample 测试/POSCAR"]
-        assert zf.read(files[0]) == b"published\x00\n"
+        assert set(files) == {"VASPen/examples/01-basics/Cu.vasp",
+                              "VASPen/examples/catalog.json"}
+        assert zf.read("VASPen/examples/01-basics/Cu.vasp") == b"published\x00\n"
 
     # A failed blob read must never fall back to the modified file.
     monkeypatch.setattr(build, "_read_blob", lambda *_: None)

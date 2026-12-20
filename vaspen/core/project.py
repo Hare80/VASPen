@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 import tempfile
@@ -38,6 +37,7 @@ from pathlib import Path
 
 from vaspen import __version__
 from vaspen.core.input_files import write_inputs
+from vaspen.core.project_json import validate_entries, write_json
 
 SCHEMA_VERSION = 1
 
@@ -113,20 +113,19 @@ class Project:
                 f"No {MANIFEST_NAME} in {root} — not a VASPen project.")
         try:
             manifest = json.loads(manifest_path.read_text("utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             raise ValueError(f"Cannot read {manifest_path}: {exc}") from exc
         if not isinstance(manifest, dict) or "schema" not in manifest:
             raise ValueError(
                 f"{manifest_path} is not a valid project manifest.")
-        if manifest["schema"] != SCHEMA_VERSION:
+        if type(manifest["schema"]) is not int or manifest["schema"] != SCHEMA_VERSION:
             raise ValueError(
                 f"Project schema {manifest['schema']} is newer/different "
                 f"than supported {SCHEMA_VERSION}.")
+        validate_entries(manifest, RUN_STATUSES)
         # Dirs may be missing in a hand-trimmed project — recreate.
         for sub in (STRUCTURES_DIR, RUNS_DIR):
             (root / sub).mkdir(exist_ok=True)
-        manifest.setdefault("structures", [])
-        manifest.setdefault("runs", [])
         return cls(root, manifest)
 
     # -- queries --------------------------------------------------------
@@ -205,6 +204,8 @@ class Project:
         src = Path(src_path)
         if not src.exists():
             raise ValueError(f"File not found: {src}")
+        if metadata and {"id", "file", "digest", "added"}.intersection(metadata):
+            raise ValueError("Structure metadata cannot replace identity fields.")
         stem = name or src.stem
         base = slugify(stem)
         existing = {entry["id"] for entry in self._manifest["structures"]}
@@ -214,19 +215,35 @@ class Project:
             struct_id = f"{base}-{counter}"
             counter += 1
         dest = self._root / STRUCTURES_DIR / src.name
-        if dest.exists():  # same filename, different id — keep both
-            dest = self._root / STRUCTURES_DIR / f"{struct_id}{src.suffix}"
-        shutil.copy2(src, dest)
-        entry = {
-            "id": struct_id,
-            "file": str(dest.relative_to(self._root)),
-            "digest": sha256_file(dest),
-            "added": _now(),
-        }
-        if metadata:
-            entry.update(metadata)  # e.g. formula, space_group
-        self._manifest["structures"].append(entry)
-        self._write_manifest()
+        # Both NEB endpoints are usually named POSCAR. A renamed copy
+        # needs a recognizable extension to open again from the project.
+        suffix = ".vasp" if src.name.upper() in ("POSCAR", "CONTCAR") else src.suffix
+        serial = 1
+        while dest.exists() or dest.is_symlink():
+            stem = struct_id if serial == 1 else f"{struct_id}-{serial}"
+            dest = self._root / STRUCTURES_DIR / f"{stem}{suffix}"
+            serial += 1
+        output = dest.open("xb")
+        try:
+            with output, src.open("rb") as source:
+                shutil.copyfileobj(source, output)
+            entry = {
+                "id": struct_id,
+                "file": dest.relative_to(self._root).as_posix(),
+                "digest": sha256_file(dest),
+                "added": _now(),
+                **(metadata or {}),
+            }
+            with self._manifest_lock:
+                self._manifest["structures"].append(entry)
+                try:
+                    self._write_manifest()
+                except (OSError, TypeError, ValueError):
+                    self._manifest["structures"].remove(entry)
+                    raise
+        except (OSError, TypeError, ValueError):
+            dest.unlink(missing_ok=True)
+            raise
         return entry
 
     def register_structure_file(self, src_path: str | Path,
@@ -271,7 +288,8 @@ class Project:
 
     def add_run(self, slug: str, rtype: str, params: dict,
                 structure_id: str, structure_digest: str,
-                via: str, *, inputs: dict[str, str] | None = None) -> dict:
+                via: str, *, inputs: dict[str, str] | None = None,
+                materials_project_id: str = "") -> dict:
         """Publish the run card and any prepared inputs as one directory."""
         run_id = self.next_run_id(slug)
         run_dirname = run_id
@@ -292,6 +310,12 @@ class Project:
             "status": "inputs-ready",
             "created": _now(),
         }
+        # Source provenance is independent of replaceable VASP parameters.
+        if materials_project_id:
+            from vaspen.core.materials_project import valid_id
+            if not valid_id(materials_project_id):
+                raise ValueError("Invalid material ID")
+            card["materials_project_id"] = materials_project_id
         entry = {
             "id": run_id,
             "dir": run_dirname,
@@ -308,14 +332,13 @@ class Project:
             staged.mkdir()
             if inputs:
                 write_inputs(staged, inputs)
-            (staged / "run.json").write_text(
-                json.dumps(card, indent=2) + "\n", encoding="utf-8")
+            write_json(staged / "run.json", card)
             with self._manifest_lock:
                 staged.rename(run_dir)
                 self._manifest["runs"].append(entry)
                 try:
                     self._write_manifest()
-                except OSError:
+                except (OSError, TypeError, ValueError):
                     self._manifest["runs"].remove(entry)
                     run_dir.rename(staged)
                     raise
@@ -393,9 +416,8 @@ class Project:
                 card = json.loads(card_path.read_text("utf-8"))
                 if isinstance(card, dict):
                     card["status"] = status
-                    card_path.write_text(
-                        json.dumps(card, indent=2) + "\n", encoding="utf-8")
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                    write_json(card_path, card)
+            except (OSError, ValueError):
                 pass  # panel metadata is authoritative; card is best-effort
         return dict(entry)
 
@@ -450,14 +472,15 @@ class Project:
         card_path = self.run_dir(run_id) / "run.json"
         try:
             card = json.loads(card_path.read_text("utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             raise ValueError(f"Cannot read run card: {exc}") from exc
+        if not isinstance(card, dict) or not isinstance(card.get("parameters", {}), dict):
+            raise ValueError("Invalid run card parameters")
         merged = parameters if replace else {
             **card.get("parameters", {}), **parameters}
         card["parameters"] = merged
         card["parameters_updated"] = _now()
-        card_path.write_text(
-            json.dumps(card, indent=2) + "\n", encoding="utf-8")
+        write_json(card_path, card)
         return dict(merged)
 
     def add_edition(self, run_id: str, via: str) -> None:
@@ -468,12 +491,13 @@ class Project:
         card_path = self.run_dir(run_id) / "run.json"
         try:
             card = json.loads(card_path.read_text("utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
+            return
+        if not isinstance(card, dict) or not isinstance(card.get("edits", []), list):
             return
         card.setdefault("edits", []).append({"via": via,
                                              "time": _now()})
-        card_path.write_text(
-            json.dumps(card, indent=2) + "\n", encoding="utf-8")
+        write_json(card_path, card)
 
     def write_run_inputs(self, run_id: str, model, preset: str = "scf",
                          incar_overrides: dict | None = None,
@@ -570,11 +594,7 @@ class Project:
     def _write_manifest(self) -> None:
         """Atomic manifest write — a crash never leaves half a file."""
         with self._manifest_lock:
-            target = self._root / MANIFEST_NAME
-            tmp = target.with_suffix(".json.tmp")
-            tmp.write_text(
-                json.dumps(self._manifest, indent=2) + "\n", encoding="utf-8")
-            os.replace(tmp, target)
+            write_json(self._root / MANIFEST_NAME, self._manifest)
 
 
 def _now() -> str:

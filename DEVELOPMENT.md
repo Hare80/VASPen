@@ -4,14 +4,16 @@
 
 VASPen is a Python and Qt desktop application for atomic structures, VASP input preparation, calculation projects and local execution. Hare80 maintains the project. The source is distributed under the MIT License.
 
-### 0.4.0 release map
+### 0.5.0 release map
 
 | Area | Entry point | Regression tests |
 | --- | --- | --- |
 | Startup and icon loading | `vaspen/main.py`, `ui/brand.py`, `ui/icons.py` | `test_startup_polish.py`, `test_icon_assets.py`, `test_single_instance.py` |
 | Desktop and panels | `ui/main_window.py`, `ui/project_panel.py`, `ui/welcome_page.py` | `test_ui.py`, `test_ui_tools.py`, `test_theme.py` |
 | New Calculation and export | `ui/generate_all_dialog.py`, `core/input_files.py` | `test_calculation_workflow.py`, `test_generate_all.py` |
-| Project persistence | `core/project.py`, `ui/run_editor.py` | `test_project.py`, `test_run_editor.py` |
+| Offline library | `core/examples.py`, `ui/examples_dialog.py` | `test_library_ui.py`, `test_build_release.py` |
+| Materials Project | `core/materials_project.py`, `ui/mp_network.py`, `ui/materials_project_dialog.py` | `test_materials_project.py`, `test_library_ui.py` |
+| Project persistence | `core/project.py`, `core/project_json.py`, `ui/run_editor.py` | `test_project.py`, `test_project_json.py`, `test_run_editor.py` |
 | Local VASP jobs | `core/runner.py`, `ui/local_run_dialog.py`, `ui/job_panel.py` | `test_runner.py`, `test_local_run_dialog.py`, `test_job_panel.py` |
 | Distribution and guides | `scripts/build.py`, `scripts/manual.py` | `test_build_release.py`, `test_manuals.py` |
 | Large structures | `core/bonds.py`, `ui/structure_tree.py`, `ui/viewport3d.py` | `test_large_structures.py`, `test_bonds.py`, `test_viewport_geometry.py` |
@@ -416,32 +418,17 @@ PyVista was also considered (VTK-based) but is heavier and harder to embed in Qt
 - **`FileIO.write` stays pure** (no dialogs, no mutation): saving a rank-<3 cell to vasp/cif raises a translatable `ValueError` before any file is created — the UI wrap makes this unreachable in normal flow.
 - **CIF space-group headers (settled 2026-08-16):** the CIF reader sanitizes unusable space-group headers before ASE parses — a number tag (`_symmetry_Int_Tables_number` etc.) valued `0`/`?`/`.`/blank is dropped, and a blank/unknown H-M symbol is rewritten to `'P 1'` (identity database metadata; the file's explicit symmetry operations then define the structure — a `0`-numbered export with its own ops parses exactly). Usable headers pass through byte-identical. Pinned by tests in test_file_io.py.
 
-### 7.6 Materials Project Integration (planned — security policy, 2026-08-13)
+### 7.6 Offline examples and Materials Project
 
-Materials Project (MP) integration lets users search and download structures by formula or `mp-XXXX` ID and look up computed properties (band gap, formation energy, …) via the MP API (pymatgen `MPRester` — pymatgen is already a dependency, no new package). It is offline-first and optional: the app is fully functional without it, and any network failure degrades to a status-bar message.
+`ui/library_actions.py` exposes two separate actions on the welcome page, toolbar and File menu. Import dialog modules load on demand. Both use `core/structure_info.py` and `ui/structure_preview.py`. The preview works on a separate model. A display repeat never changes the source cell, occupancies or constraints. A confirmed import replaces the editor content only after the user resolves any unsaved edits.
 
-**API key handling (settled — never re-litigate):**
-- The key is the user's personal credential. Store it only in `QSettings` (OS-native backend: Windows registry / `~/.config` / macOS plist) — never in the repo, project files, logs, crash reports, or generated VASP input files.
-- Settings UI displays the key masked (last 4 characters) with a note that it is a personal credential.
-- `MP_API_KEY` environment variable is an optional fallback. **No built-in default key** — a key bundled in an open-source repo would be public.
-- Logging redacts the key (centralized in `utils/logger.py`).
+**Offline library.** `core/examples.py` validates the bilingual `examples/catalog.json` schema, relative paths and matched NEB endpoints. `ui/examples_dialog.py` reads the selected structure on demand. Never enumerate local structures to populate the library. Update both example indexes when the catalog changes. Check all site counts and endpoint pairs against the curated files as a separate release check. Unit tests use their own temporary fixtures (`9).
 
-**Network policy:**
-- HTTPS only; TLS certificate verification is never disabled.
-- All requests run on a worker (`QThread`) with timeouts — never block the GUI thread.
+**MP transport.** `core/materials_project.py` builds a fixed-host query from a validated MP ID or a formula parsed by pymatgen. Public searches use the [MP OPTIMADE provider](https://www.optimade.org/providers-dashboard/providers/mp.html). The optional [MP Summary API](https://docs.materialsproject.org/downloading-data/using-the-api/getting-started) uses separate credentials and fields. `ui/mp_network.py` performs bounded HTTPS GETs in a worker with the system proxy, certificate verification, no automatic redirects or cookies, and a single retry for a dropped connection. A user can cancel a request. `ui/background.py` rejects stale replies.
 
-**Input sanitization (injection defenses):**
-- Formulas are validated by parsing with pymatgen `Composition` before any request is built; invalid input is rejected client-side.
-- API criteria are constructed only through a whitelist UI (property + numeric range). User text is never `eval()`'d / `exec()`'d into criteria.
-- Identifiers must match `^mp-\d+$` before use in an API call or filename.
+**Credentials and files.** The user explicitly chooses authenticated access. Look up `MP_API_KEY` at that point or use a masked prompt. Send the key only as a header to the official API. Do not store it in QSettings, URLs, logs, run cards, examples or fixtures. Clear dialog credentials and cached pages on mode change or close. The runner strips MP credentials from child environments. Saving a CIF uses a validated ID and includes the MP source as a comment. A run card may carry a public `materials_project_id` separately from replaceable input parameters. Never persist raw responses in application settings or the repository.
 
-**Response handling:**
-- Responses are parsed strictly as JSON/structures and treated as data — never executed, never rendered as HTML/JS in rich-text widgets.
-- Downloaded files are named from the sanitized materials_id (e.g. `mp-1234.cif`), never from raw formula or user input → no path traversal.
-
-**Attribution:** MP terms of use require citation in publications and forbid bulk redistribution; the UI labels downloaded data with its MP source and materials_id.
-
-Planned module: `vaspen/core/materials_project.py` (pure logic, no Qt); UI is a modal search/download dialog created fresh per invocation (existing i18n rules in §11.2 apply).
+**Data quality.** Decode JSON as data with bounded record counts, finite values and ordered sites. Never instantiate server-named classes or display remote HTML. Public energy comparison uses a single mixed reference per page. Missing properties stay absent. Local space group estimates use spglib with a tolerance of 0.01 Å and are identified separately from reported symmetry. Preserve source IDs and refer researchers to [MP citation guidance](https://docs.materialsproject.org/frequently-asked-questions).
 
 ### 7.7 New Calculation and input export
 
@@ -505,7 +492,7 @@ afterwards):
   the built-in IDPP relaxation of ASE (ase.mep.idpp_interpolate,
   mic=True, fmax=0.1, steps=100, no traj/log files); the endpoints
   are restored to exact copies and frames are wrapped back into the
-  cell. `examples/neb_ethane_rotation/` demonstrates the contrast.
+  cell. `examples/06-neb/ethane_rotation/` demonstrates the contrast.
 - **Frozen atoms (settled 2026-08-14):** fully-frozen atoms of the
   initial structure (fixed flags on all three directions) keep their
   initial position in EVERY frame (linear delta=0; IDPP honours the
@@ -641,7 +628,7 @@ Symmetry dialog offers Conventional cell (spglib standardize,
 `to_primitive=True` + ASE `cellpar_to_cell` standard orientation:
 a ∥ x, b in the xy-plane — the VESTA-style presentation; spglib's own
 basis reads as a skewed box). Pure rotation — atom distances unchanged.
-See examples/Cu_bulk_primitive.vasp (fcc primitive, a=3.61/√2, 60°).
+See examples/02-bulk/Cu_bulk_primitive.vasp (fcc primitive, a=3.61/√2, 60°).
 
 **Cleave vs re-box are separate features, no vacuum detection
 (settled 2026-08-15, user decision):** pymatgen SlabGenerator assumes a
@@ -1400,7 +1387,7 @@ python scripts/build.py --with-mcp --smoke
 
 The PyInstaller build supplies the app and optional console server.
 `scripts/build.py` checks a fixed list of public icons, translations and
-themes. Public examples come from regular Git blobs in HEAD. Staged
+themes. Public examples come from catalogued regular Git blobs in HEAD. Staged
 changes, local additions, links and test pseudopotentials are excluded.
 The ASE hook keeps its runtime data without distributing test fixtures.
 
@@ -1414,7 +1401,7 @@ An alternative Nuitka path is available via `--nuitka`.
 ### 10.1 Manuals
 
 Edit both Markdown guides in `docs/`. Their illustrations live under
-`docs/media/`. The distribution copies the guides and ten reviewed
+`docs/media/`. The distribution copies the guides and fourteen reviewed
 screenshots, then `scripts/manual.py` generates two HTML files with
 embedded images and local navigation. Python Markdown is a build-time
 dependency. Pressing F1 resolves the appropriate file in the bundle.
@@ -1522,7 +1509,7 @@ English (`en`). Chinese (`zh`) available via View → Language menu.
 - [x] Run file tree + text viewer + read_run_file (§7.15 P1.6)
 
 ### v1.0+ — Future
-- [ ] Materials Project integration (structure search by formula / mp-id, download & open, property lookup) — security policy in §7.6
+- [x] Materials Project search, structure previews and CIF import (§7.6)
 - [ ] Remote SSH server connection + job submission
 - [ ] Job queue management
 - [ ] Band structure / DOS plotting (post-processing)
